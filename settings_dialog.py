@@ -37,6 +37,16 @@ class SettingsDialog(QDialog):
         )
         video_layout.addWidget(self.chk_show_preview)
 
+        self.chk_show_subtitles = QCheckBox("Отображать субтитры")
+        self.chk_show_subtitles.setChecked(
+            bool(self.settings.get("show_subtitles", True))
+        )
+        self.chk_show_subtitles.setToolTip(
+            "Если выключено — субтитры не накладываются на видео,\n"
+            "даже если файлы субтитров найдены."
+        )
+        video_layout.addWidget(self.chk_show_subtitles)
+
         sub_font_row = QHBoxLayout()
         sub_font_row.addWidget(QLabel("Размер шрифта субтитров:"))
         self.spin_sub_font = QSpinBox()
@@ -61,5 +71,6 @@ class SettingsDialog(QDialog):
 
     def _on_accept(self):
         self.settings["show_preview"] = self.chk_show_preview.isChecked()
+        self.settings["show_subtitles"] = self.chk_show_subtitles.isChecked()
         self.settings["subtitle_font_size"] = self.spin_sub_font.value()
         self.accept()

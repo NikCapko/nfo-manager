@@ -105,6 +105,7 @@ DEFAULT_HISTORY = {
     "theme": "light",
     "templates": {},  # {"Имя шаблона": {"genres": [], "tags": [], "studios": []}}
     "show_preview": True,
+    "show_subtitles": True,
 }
 
 
@@ -349,12 +350,7 @@ class NfoEditorWindow(QMainWindow):
         self._build_ui()
         self._connect_dirty_signals()
 
-        size = self.history.get("subtitle_font_size", 16)
-        self.subtitle_label.setStyleSheet(
-            f"background: rgba(0, 0, 0, 180); color: white; "
-            f"padding: 6px 12px; border-radius: 4px; "
-            f"font-size: {size}px; margin: 10px;"
-        )
+        self._apply_subtitle_style()
 
         if initial_path:
             self._open_initial_path(Path(initial_path))
@@ -2401,7 +2397,23 @@ class NfoEditorWindow(QMainWindow):
         if dlg.exec() == QDialog.DialogCode.Accepted:
             self.history.update(dlg.settings)
             save_history(self.history)
+            self._apply_subtitle_style()
+            self._update_subtitle_button()
+            self._update_subtitle_display(self.media_player.position())
             self.statusBar().showMessage("Настройки сохранены", 2000)
+
+    def _apply_subtitle_style(self):
+        """Применяет размер шрифта субтитров из настроек."""
+        size = self.history.get("subtitle_font_size", 16)
+        self.subtitle_label.setStyleSheet(
+            f"background: rgba(0, 0, 0, 180); color: white; "
+            f"padding: 6px 12px; border-radius: 4px; "
+            f"font-size: {size}px; margin: 10px;"
+        )
+
+    def _subtitles_enabled(self) -> bool:
+        """Включено ли отображение субтитров в настройках."""
+        return bool(self.history.get("show_subtitles", True))
 
     def _load_subtitles(self, mp4_path: Path):
         """Загружает субтитры для видео (SRT и ASS)."""
@@ -2441,7 +2453,7 @@ class NfoEditorWindow(QMainWindow):
         self._update_subtitle_button()
 
     def _update_subtitle_button(self):
-        """Обновляет текст кнопки субтитров."""
+        """Обновляет текст кнопки субтитров и видимость подписи."""
         if not self._available_sub_langs:
             self.btn_subtitles.setText("Субтитры: нет")
             self.btn_subtitles.setEnabled(False)
@@ -2451,7 +2463,7 @@ class NfoEditorWindow(QMainWindow):
         else:
             self.btn_subtitles.setEnabled(True)
             lang_names = {"en": "EN", "ru": "RU"}
-            if self._current_sub_lang:
+            if self._current_sub_lang and self._subtitles_enabled():
                 self.btn_subtitles.setText(
                     f"Субтитры: {lang_names.get(self._current_sub_lang, self._current_sub_lang)}"
                 )
@@ -2459,6 +2471,7 @@ class NfoEditorWindow(QMainWindow):
                 self.video_container.setFixedHeight(200)
             else:
                 self.btn_subtitles.setText("Субтитры: выкл")
+                self.subtitle_label.hide()
                 self.video_preview.setFixedHeight(270)
                 self.video_container.setFixedHeight(270)
 
@@ -2485,7 +2498,7 @@ class NfoEditorWindow(QMainWindow):
 
     def _update_subtitle_display(self, position: int):
         """Обновляет текст субтитров по текущей позиции."""
-        if self._current_sub_lang is None:
+        if not self._subtitles_enabled() or self._current_sub_lang is None:
             self.subtitle_label.hide()
             return
         subs = self._subtitles.get(self._current_sub_lang, [])
@@ -2504,8 +2517,7 @@ class NfoEditorWindow(QMainWindow):
             self.subtitle_label.setText(text)
             self.subtitle_label.show()
         else:
-            self.subtitle_label.setText(text)
-            #self.subtitle_label.hide()
+            self.subtitle_label.hide()
 
 
 def main():
