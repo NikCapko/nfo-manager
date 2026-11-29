@@ -42,7 +42,8 @@ class TemplatesDialog(QDialog):
         self.lbl_details = QLabel()
         self.lbl_details.setWordWrap(True)
         self.lbl_details.setStyleSheet(
-            "color: palette(mid); background: palette(window); padding: 6px; border-radius: 4px;"
+            "color: palette(mid); background: palette(alternate-base); "
+            "padding: 6px; border-radius: 4px;"
         )
         self.lbl_details.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse

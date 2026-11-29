@@ -25,10 +25,11 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from string import Template
 from typing import Optional
 
 from PyQt6 import QtGui
-from PyQt6.QtCore import Qt, QUrl
+from PyQt6.QtCore import QByteArray, QSize, Qt, QUrl
 from PyQt6.QtGui import (
     QAction,
     QBrush,
@@ -40,6 +41,7 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PyQt6.QtMultimediaWidgets import QVideoWidget
+from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -59,7 +61,6 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSplitter,
-    QStyle,
     QTableWidget,
     QTableWidgetItem,
     QTextEdit,
@@ -102,11 +103,463 @@ DEFAULT_HISTORY = {
     "actors": [],  # list of {"name": "...", "role": "..."}
     "last_folder": "",
     "recursive": False,
-    "theme": "light",
     "templates": {},  # {"Имя шаблона": {"genres": [], "tags": [], "studios": []}}
     "show_preview": True,
     "show_subtitles": True,
+    "theme": "dark",
 }
+
+# --- Оформление в стиле VS Code ---------------------------------------------
+VSCODE_DARK = {
+    "bg": "#1e1e1e",
+    "panel": "#252526",
+    "surface": "#3c3c3c",
+    "toolbar": "#333333",
+    "border": "#454545",
+    "fg": "#cccccc",
+    "muted": "#9d9d9d",
+    "disabled": "#6b6b6b",
+    "hover": "#2a2d2e",
+    "sel_bg": "#094771",
+    "sel_fg": "#ffffff",
+    "accent": "#007acc",
+    "accent_pressed": "#094771",
+    "btn": "#0e639c",
+    "btn_hover": "#1177bb",
+    "btn_pressed": "#094771",
+    "focus": "#007fd4",
+    "scroll": "#424242",
+    "scroll_hover": "#4f4f4f",
+    "tooltip_bg": "#202020",
+    "tooltip_fg": "#cccccc",
+    "warning_border": "#cca700",
+    "warning_bg": "#3a3520",
+    "error_border": "#f14c4c",
+    "error_bg": "#3a1d1d",
+    "grid": "#3c3c3c",
+}
+
+VSCODE_LIGHT = {
+    "bg": "#f3f3f3",
+    "panel": "#ffffff",
+    "surface": "#ffffff",
+    "toolbar": "#dddddd",
+    "border": "#cecece",
+    "fg": "#333333",
+    "muted": "#717171",
+    "disabled": "#a0a0a0",
+    "hover": "#e8e8e8",
+    "sel_bg": "#add6ff",
+    "sel_fg": "#000000",
+    "accent": "#007acc",
+    "accent_pressed": "#cce5ff",
+    "btn": "#007acc",
+    "btn_hover": "#0062a3",
+    "btn_pressed": "#005a9e",
+    "focus": "#0090f1",
+    "scroll": "#c1c1c1",
+    "scroll_hover": "#a8a8a8",
+    "tooltip_bg": "#f8f8f8",
+    "tooltip_fg": "#333333",
+    "warning_border": "#b89500",
+    "warning_bg": "#fff8e1",
+    "error_border": "#e51400",
+    "error_bg": "#fdecea",
+    "grid": "#e5e5e5",
+}
+
+VSCODE_STYLE = Template(
+    """
+QWidget {
+    background-color: $bg;
+    color: $fg;
+    selection-background-color: $sel_bg;
+    selection-color: $sel_fg;
+}
+QMainWindow, QDialog, QMessageBox {
+    background-color: $bg;
+}
+QLabel {
+    background: transparent;
+}
+QToolTip {
+    background-color: $tooltip_bg;
+    color: $tooltip_fg;
+    border: 1px solid $border;
+    padding: 3px 6px;
+}
+QToolBar {
+    background-color: $toolbar;
+    border: none;
+    border-bottom: 1px solid $border;
+    padding: 2px;
+    spacing: 2px;
+}
+QToolBar QToolButton {
+    background: transparent;
+    color: $fg;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    padding: 3px 6px;
+}
+QToolBar QToolButton:hover {
+    background-color: $hover;
+    border-color: $border;
+}
+QToolBar QToolButton:pressed {
+    background-color: $accent_pressed;
+}
+QToolBar::separator {
+    width: 1px;
+    background: $border;
+    margin: 4px;
+}
+QStatusBar {
+    background-color: $accent;
+    color: #ffffff;
+}
+QStatusBar::item {
+    border: none;
+}
+QSplitter::handle {
+    background-color: $panel;
+}
+QSplitter::handle:horizontal {
+    width: 3px;
+}
+QSplitter::handle:vertical {
+    height: 3px;
+}
+QSplitter::handle:hover {
+    background-color: $accent;
+}
+QMenuBar {
+    background-color: $toolbar;
+    color: $fg;
+}
+QMenuBar::item {
+    background: transparent;
+    padding: 4px 8px;
+}
+QMenuBar::item:selected {
+    background-color: $accent_pressed;
+}
+QMenu {
+    background-color: $panel;
+    color: $fg;
+    border: 1px solid $border;
+    padding: 4px 0;
+}
+QMenu::item {
+    background: transparent;
+    padding: 4px 24px;
+}
+QMenu::item:selected {
+    background-color: $accent_pressed;
+    color: $sel_fg;
+}
+QMenu::separator {
+    height: 1px;
+    background: $border;
+    margin: 4px 0;
+}
+QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {
+    background-color: $surface;
+    color: $fg;
+    border: 1px solid $border;
+    border-radius: 2px;
+    padding: 3px 4px;
+    selection-background-color: $sel_bg;
+    selection-color: $sel_fg;
+}
+QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus,
+QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {
+    border: 1px solid $focus;
+}
+QLineEdit:disabled, QTextEdit:disabled, QPlainTextEdit:disabled,
+QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled {
+    color: $disabled;
+    background-color: $panel;
+}
+QLineEdit[state="warning"] {
+    border: 1px solid $warning_border;
+    background-color: $warning_bg;
+}
+QLineEdit[state="error"] {
+    border: 1px solid $error_border;
+    background-color: $error_bg;
+}
+QComboBox::drop-down {
+    border: none;
+    width: 18px;
+}
+QSpinBox, QDoubleSpinBox {
+    padding-right: 20px;
+}
+QSpinBox::up-button, QDoubleSpinBox::up-button {
+    subcontrol-origin: border;
+    subcontrol-position: top right;
+    width: 16px;
+    background-color: $surface;
+    border-left: 1px solid $border;
+    border-bottom: 1px solid $border;
+    border-top-right-radius: 2px;
+}
+QSpinBox::down-button, QDoubleSpinBox::down-button {
+    subcontrol-origin: border;
+    subcontrol-position: bottom right;
+    width: 16px;
+    background-color: $surface;
+    border-left: 1px solid $border;
+    border-bottom-right-radius: 2px;
+}
+QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
+QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {
+    background-color: $border;
+}
+QSpinBox::up-button:pressed, QDoubleSpinBox::up-button:pressed,
+QSpinBox::down-button:pressed, QDoubleSpinBox::down-button:pressed {
+    background-color: $accent_pressed;
+}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {
+    image: url("$spin_up_icon");
+    width: 7px;
+    height: 5px;
+}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
+    image: url("$spin_down_icon");
+    width: 7px;
+    height: 5px;
+}
+QComboBox QAbstractItemView {
+    background-color: $panel;
+    color: $fg;
+    border: 1px solid $border;
+    selection-background-color: $sel_bg;
+    selection-color: $sel_fg;
+    outline: none;
+}
+QPushButton {
+    background-color: $btn;
+    color: #ffffff;
+    border: 1px solid $btn;
+    border-radius: 2px;
+    padding: 4px 12px;
+    min-height: 16px;
+}
+QPushButton:hover {
+    background-color: $btn_hover;
+    border-color: $btn_hover;
+}
+QPushButton:pressed {
+    background-color: $btn_pressed;
+    border-color: $btn_pressed;
+}
+QPushButton:disabled {
+    background-color: $panel;
+    color: $disabled;
+    border-color: $border;
+}
+QPushButton[role="icon"] {
+    background: transparent;
+    border: 1px solid transparent;
+    padding: 2px;
+}
+QPushButton[role="icon"]:hover {
+    background-color: $hover;
+    border-color: $border;
+}
+QPushButton[role="icon"]:pressed {
+    background-color: $accent_pressed;
+    border-color: $accent_pressed;
+}
+QPushButton[role="icon"]:disabled {
+    background: transparent;
+    border-color: transparent;
+}
+QToolButton {
+    background: transparent;
+    color: $fg;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    padding: 3px;
+}
+QToolButton:hover {
+    background-color: $hover;
+}
+QToolButton:pressed {
+    background-color: $accent_pressed;
+}
+QCheckBox, QRadioButton {
+    background: transparent;
+    spacing: 6px;
+    color: $fg;
+}
+QCheckBox::indicator, QRadioButton::indicator {
+    width: 14px;
+    height: 14px;
+    border: 1px solid $border;
+    background-color: $surface;
+}
+QCheckBox::indicator {
+    border-radius: 2px;
+}
+QRadioButton::indicator {
+    border-radius: 7px;
+}
+QCheckBox::indicator:hover, QRadioButton::indicator:hover {
+    border-color: $focus;
+}
+QCheckBox::indicator:checked, QRadioButton::indicator:checked {
+    background-color: $accent;
+    border-color: $accent;
+}
+QCheckBox::indicator:checked {
+    image: url("$check_icon");
+}
+QListWidget, QListView, QTableWidget, QTableView {
+    background-color: $panel;
+    alternate-background-color: $bg;
+    color: $fg;
+    border: 1px solid $border;
+    border-radius: 2px;
+    outline: none;
+    gridline-color: $grid;
+}
+QListWidget::item {
+    padding: 2px 4px;
+}
+QListWidget::item:hover, QTableView::item:hover {
+    background-color: $hover;
+}
+QListWidget::item:selected, QTableView::item:selected {
+    background-color: $sel_bg;
+    color: $sel_fg;
+}
+QHeaderView::section {
+    background-color: $panel;
+    color: $muted;
+    border: none;
+    border-right: 1px solid $border;
+    border-bottom: 1px solid $border;
+    padding: 3px 4px;
+}
+QTableCornerButton::section {
+    background-color: $panel;
+    border: none;
+}
+QScrollBar:vertical {
+    background: transparent;
+    width: 12px;
+    margin: 0;
+}
+QScrollBar::handle:vertical {
+    background: $scroll;
+    min-height: 20px;
+    border-radius: 6px;
+    margin: 2px;
+}
+QScrollBar::handle:vertical:hover {
+    background: $scroll_hover;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0;
+}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+    background: transparent;
+}
+QScrollBar:horizontal {
+    background: transparent;
+    height: 12px;
+    margin: 0;
+}
+QScrollBar::handle:horizontal {
+    background: $scroll;
+    min-width: 20px;
+    border-radius: 6px;
+    margin: 2px;
+}
+QScrollBar::handle:horizontal:hover {
+    background: $scroll_hover;
+}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0;
+}
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
+    background: transparent;
+}
+QSlider::groove:horizontal {
+    height: 3px;
+    background: $border;
+    border-radius: 1px;
+}
+QSlider::sub-page:horizontal {
+    background: $accent;
+    border-radius: 1px;
+}
+QSlider::add-page:horizontal {
+    background: $border;
+    border-radius: 1px;
+}
+QSlider::handle:horizontal {
+    background: $accent;
+    border: 1px solid $accent;
+    width: 12px;
+    margin: -5px 0;
+    border-radius: 6px;
+}
+QSlider::handle:horizontal:hover {
+    background: $btn_hover;
+    border-color: $btn_hover;
+}
+QSlider::groove:vertical {
+    width: 3px;
+    background: $border;
+    border-radius: 1px;
+}
+QSlider::sub-page:vertical {
+    background: $border;
+    border-radius: 1px;
+}
+QSlider::add-page:vertical {
+    background: $accent;
+    border-radius: 1px;
+}
+QSlider::handle:vertical {
+    background: $accent;
+    border: 1px solid $accent;
+    height: 12px;
+    margin: 0 -5px;
+    border-radius: 6px;
+}
+QGroupBox {
+    border: 1px solid $border;
+    border-radius: 3px;
+    margin-top: 10px;
+    padding-top: 8px;
+    font-weight: 600;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 8px;
+    padding: 0 4px;
+    color: $fg;
+}
+QDialogButtonBox QPushButton {
+    min-width: 80px;
+}
+QProgressBar {
+    background-color: $surface;
+    border: 1px solid $border;
+    border-radius: 2px;
+    text-align: center;
+    color: $fg;
+}
+QProgressBar::chunk {
+    background-color: $accent;
+}
+"""
+)
 
 
 def load_history() -> dict:
@@ -131,6 +584,137 @@ def save_history(history: dict):
         )
     except Exception as e:
         print(f"Не удалось сохранить историю: {e}", file=sys.stderr)
+
+
+CHECK_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"
+viewBox="0 0 14 14">
+<path d="M3 7.3 L5.7 10 L11 4.2" fill="none" stroke="#ffffff"
+stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+"""
+
+SPIN_UP_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="10" height="7"
+viewBox="0 0 10 7">
+<path d="M2 5.5 L5 2.5 L8 5.5" fill="none" stroke="#9d9d9d"
+stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+"""
+
+SPIN_DOWN_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="10" height="7"
+viewBox="0 0 10 7">
+<path d="M2 1.5 L5 4.5 L8 1.5" fill="none" stroke="#9d9d9d"
+stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+"""
+
+
+def _icon_file(name: str, svg: str) -> Path:
+    """Записывает SVG-иконку в каталог конфига (один раз)."""
+    path = HISTORY_PATH.parent / name
+    try:
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(svg, encoding="utf-8")
+    except OSError as e:
+        print(f"Не удалось создать иконку: {e}", file=sys.stderr)
+        return Path()
+    return path
+
+
+def checkbox_icon_path() -> Path:
+    """Путь к SVG-галочке для чекбоксов."""
+    return _icon_file("check.svg", CHECK_ICON_SVG)
+
+
+SVG_ICON_TEMPLATE = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" '
+    'viewBox="0 0 16 16"><g fill="none" stroke="{color}" stroke-width="1.3" '
+    'stroke-linecap="round" stroke-linejoin="round">{body}</g></svg>'
+)
+
+ICON_BODIES = {
+    "folder": '<path d="M1.5 4.2h4.2l1.5 2h7.3v6.6h-13z"/>',
+    "file": (
+        '<path d="M4 1.8h5.2l2.8 2.8v9.6H4z"/>'
+        '<path d="M9.2 1.8v3h3"/>'
+    ),
+    "save": (
+        '<path d="M2.2 2h9.3l2.3 2.3v9.7H2.2z"/>'
+        '<path d="M4.8 2v3.8h6V2"/>'
+        '<path d="M4.8 8.8h6v5.2h-6z"/>'
+    ),
+    "refresh": (
+        '<path d="M13 8a5 5 0 1 1-1.6-3.7"/>'
+        '<path d="M13.2 2.6v3.6h-3.6"/>'
+    ),
+    "reset": (
+        '<path d="M3.1 8a4.9 4.9 0 1 0 1.5-3.5"/>'
+        '<path d="M3 2.7v3.6h3.6"/>'
+    ),
+    "templates": (
+        '<path d="M5.5 3.2H3.6v10.6h8.8V3.2h-1.9"/>'
+        '<rect x="5.5" y="1.9" width="5" height="2.6" rx="0.9"/>'
+        '<path d="M5.8 6.7h4.4M5.8 9.2h4.4M5.8 11.7h2.8"/>'
+    ),
+    "settings": (
+        '<path d="M2 4.5h2.4M7.6 4.5H14M2 11.5h5.4M10.6 11.5H14"/>'
+        '<circle cx="6" cy="4.5" r="1.5" fill="{color}" stroke="none"/>'
+        '<circle cx="9" cy="11.5" r="1.5" fill="{color}" stroke="none"/>'
+    ),
+    "sun": (
+        '<circle cx="8" cy="8" r="2.9"/>'
+        '<path d="M8 1v1.8M8 13.2V15M1 8h1.8M13.2 8H15'
+        'M3.1 3.1l1.3 1.3M11.6 11.6l1.3 1.3'
+        'M12.9 3.1l-1.3 1.3M4.4 11.6l-1.3 1.3"/>'
+    ),
+    "moon": (
+        '<path d="M13.3 10.2A5.6 5.6 0 0 1 5.8 2.7a5.6 5.6 0 1 0 7.5 7.5z"'
+        ' fill="{color}" stroke="none"/>'
+    ),
+    "play": '<path d="M5.2 3.3l7 4.7-7 4.7z" fill="{color}" stroke="none"/>',
+    "pause": (
+        '<rect x="4.6" y="3.2" width="2.2" height="9.6" rx="0.5"'
+        ' fill="{color}" stroke="none"/>'
+        '<rect x="9.2" y="3.2" width="2.2" height="9.6" rx="0.5"'
+        ' fill="{color}" stroke="none"/>'
+    ),
+    "stop": (
+        '<rect x="4.2" y="4.2" width="7.6" height="7.6" rx="1"'
+        ' fill="{color}" stroke="none"/>'
+    ),
+    "volume": (
+        '<path d="M2.3 6.1h2.2L7.3 3.4v9.2L4.5 9.9H2.3z"'
+        ' fill="{color}" stroke="none"/>'
+        '<path d="M9.3 5.6a3.3 3.3 0 0 1 0 4.8'
+        'M11.1 3.8a5.7 5.7 0 0 1 0 8.4"/>'
+    ),
+    "volume_off": (
+        '<path d="M2.3 6.1h2.2L7.3 3.4v9.2L4.5 9.9H2.3z"'
+        ' fill="{color}" stroke="none"/>'
+        '<path d="M9.5 6l4 4M13.5 6l-4 4"/>'
+    ),
+    "open": (
+        '<path d="M9.2 2H14v4.8"/>'
+        '<path d="M13.8 2.2L8 8"/>'
+        '<path d="M11.8 9.6V14H2V4.2h4.4"/>'
+    ),
+}
+
+
+def svg_icon(name: str, color: str) -> QtGui.QIcon:
+    """Монохромная SVG-иконка в заданном цвете."""
+    body = ICON_BODIES[name].format(color=color)
+    svg = SVG_ICON_TEMPLATE.format(color=color, body=body)
+    renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
+    icon = QtGui.QIcon()
+    for size in (16, 20, 24, 32):
+        pixmap = QPixmap(size, size)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QtGui.QPainter(pixmap)
+        renderer.render(painter)
+        painter.end()
+        icon.addPixmap(pixmap)
+    return icon
 
 
 def add_to_history_list(history: dict, key: str, value: str):
@@ -346,7 +930,9 @@ class NfoEditorWindow(QMainWindow):
         self._current_sub_lang: Optional[str] = None
         self._available_sub_langs: list[str] = []
 
-        self._apply_theme(self.history.get("theme", "light"))
+        self._icon_buttons: list[tuple[QPushButton, str]] = []
+
+        self._apply_theme(self.history.get("theme", "dark"))
         self._build_ui()
         self._connect_dirty_signals()
 
@@ -372,81 +958,58 @@ class NfoEditorWindow(QMainWindow):
             self._apply_light_theme(app)
         self.history["theme"] = theme
         save_history(self.history)
+        if hasattr(self, "_theme_actions"):
+            self._refresh_theme_icons()
 
     def _apply_dark_theme(self, app):
-        """Тёмная тема."""
-        palette = app.palette()
-        palette.setColor(
-            palette.ColorGroup.All, palette.ColorRole.Window, QtGui.QColor(53, 53, 53)
-        )
-        palette.setColor(
-            palette.ColorGroup.All,
-            palette.ColorRole.WindowText,
-            QtGui.QColor(255, 255, 255),
-        )
-        palette.setColor(
-            palette.ColorGroup.All, palette.ColorRole.Base, QtGui.QColor(35, 35, 35)
-        )
-        palette.setColor(
-            palette.ColorGroup.All,
-            palette.ColorRole.AlternateBase,
-            QtGui.QColor(53, 53, 53),
-        )
-        palette.setColor(
-            palette.ColorGroup.All,
-            palette.ColorRole.ToolTipBase,
-            QtGui.QColor(25, 25, 25),
-        )
-        palette.setColor(
-            palette.ColorGroup.All,
-            palette.ColorRole.ToolTipText,
-            QtGui.QColor(255, 255, 255),
-        )
-        palette.setColor(
-            palette.ColorGroup.All, palette.ColorRole.Text, QtGui.QColor(255, 255, 255)
-        )
-        palette.setColor(
-            palette.ColorGroup.All, palette.ColorRole.Button, QtGui.QColor(53, 53, 53)
-        )
-        palette.setColor(
-            palette.ColorGroup.All,
-            palette.ColorRole.ButtonText,
-            QtGui.QColor(255, 255, 255),
-        )
-        palette.setColor(
-            palette.ColorGroup.All,
-            palette.ColorRole.BrightText,
-            QtGui.QColor(255, 51, 51),
-        )
-        palette.setColor(
-            palette.ColorGroup.All, palette.ColorRole.Link, QtGui.QColor(42, 130, 218)
-        )
-        palette.setColor(
-            palette.ColorGroup.All,
-            palette.ColorRole.Highlight,
-            QtGui.QColor(42, 130, 218),
-        )
-        palette.setColor(
-            palette.ColorGroup.All,
-            palette.ColorRole.HighlightedText,
-            QtGui.QColor(35, 35, 35),
-        )
-        app.setPalette(palette)
-        app.setStyleSheet(
-            "QToolTip { color: #ffffff; background-color: #2a82da; border: 1px solid white; }"
-        )
+        """Тёмная тема в стиле VS Code Dark+."""
+        self._apply_vscode_theme(app, VSCODE_DARK)
 
     def _apply_light_theme(self, app):
-        """Светлая тема (стандартная)."""
-        app.setPalette(app.style().standardPalette())
-        app.setStyleSheet("")
+        """Светлая тема в стиле VS Code Light+."""
+        self._apply_vscode_theme(app, VSCODE_LIGHT)
+
+    def _apply_vscode_theme(self, app, colors: dict[str, str]):
+        """Применяет палитру и стили VS Code."""
+        palette = QtGui.QPalette()
+        role_colors = {
+            QtGui.QPalette.ColorRole.Window: colors["bg"],
+            QtGui.QPalette.ColorRole.WindowText: colors["fg"],
+            QtGui.QPalette.ColorRole.Base: colors["surface"],
+            QtGui.QPalette.ColorRole.AlternateBase: colors["panel"],
+            QtGui.QPalette.ColorRole.ToolTipBase: colors["tooltip_bg"],
+            QtGui.QPalette.ColorRole.ToolTipText: colors["tooltip_fg"],
+            QtGui.QPalette.ColorRole.Text: colors["fg"],
+            QtGui.QPalette.ColorRole.Button: colors["panel"],
+            QtGui.QPalette.ColorRole.ButtonText: colors["fg"],
+            QtGui.QPalette.ColorRole.BrightText: "#f48771",
+            QtGui.QPalette.ColorRole.Link: colors["accent"],
+            QtGui.QPalette.ColorRole.Highlight: colors["sel_bg"],
+            QtGui.QPalette.ColorRole.HighlightedText: colors["sel_fg"],
+            QtGui.QPalette.ColorRole.PlaceholderText: colors["muted"],
+            QtGui.QPalette.ColorRole.Mid: colors["muted"],
+            QtGui.QPalette.ColorRole.Midlight: colors["muted"],
+            QtGui.QPalette.ColorRole.Dark: colors["border"],
+            QtGui.QPalette.ColorRole.Shadow: "#000000",
+        }
+        for role, color in role_colors.items():
+            palette.setColor(
+                QtGui.QPalette.ColorGroup.All, role, QtGui.QColor(color)
+            )
+        app.setPalette(palette)
+        values = dict(colors)
+        values["check_icon"] = checkbox_icon_path().as_posix()
+        values["spin_up_icon"] = _icon_file("spin_up.svg", SPIN_UP_SVG).as_posix()
+        values["spin_down_icon"] = _icon_file("spin_down.svg", SPIN_DOWN_SVG).as_posix()
+        app.setStyleSheet(VSCODE_STYLE.substitute(values))
 
     def _toggle_theme(self):
         """Переключает тему."""
-        current = self.history.get("theme", "light")
+        current = self.history.get("theme", "dark")
         new_theme = "dark" if current == "light" else "light"
         self._apply_theme(new_theme)
-        self.act_theme.setText("🌙" if new_theme == "dark" else "☀️")
+        if hasattr(self, "fields"):
+            self._validate_fields()
 
     def _load_video_info(self, mp4_path: Path):
         """Запускает асинхронную загрузку метаданных видео."""
@@ -698,30 +1261,55 @@ class NfoEditorWindow(QMainWindow):
             outer.setStretchFactor(1, 1)
             outer.setChildrenCollapsible(False)
 
+    def _icon_color(self) -> str:
+        """Цвет монохромных иконок под текущую тему."""
+        return "#cccccc" if self.history.get("theme", "dark") == "dark" else "#424242"
+
+    def _theme_icon(self, name: str) -> QtGui.QIcon:
+        """Монохромная SVG-иконка в цвете текущей темы."""
+        return svg_icon(name, self._icon_color())
+
+    def _refresh_theme_icons(self):
+        """Перекрашивает все иконки приложения под текущую тему."""
+        if hasattr(self, "_theme_actions"):
+            for action, name in self._theme_actions:
+                action.setIcon(self._theme_icon(name))
+        if hasattr(self, "act_theme"):
+            name = "sun" if self.history.get("theme", "dark") == "dark" else "moon"
+            self.act_theme.setIcon(self._theme_icon(name))
+        if hasattr(self, "_icon_buttons"):
+            for button, name in self._icon_buttons:
+                button.setIcon(self._theme_icon(name))
+        if hasattr(self, "btn_stop"):
+            self.btn_stop.setIcon(self._theme_icon("stop"))
+        if hasattr(self, "btn_play"):
+            playing = (
+                self.media_player.playbackState()
+                == QMediaPlayer.PlaybackState.PlayingState
+            )
+            self.btn_play.setIcon(self._theme_icon("pause" if playing else "play"))
+        if hasattr(self, "lbl_volume"):
+            name = "volume_off" if self._is_muted else "volume"
+            self.lbl_volume.setPixmap(self._theme_icon(name).pixmap(16, 16))
+
     def _build_toolbar(self):
         tb = QToolBar("Главная")
         tb.setMovable(False)
-        tb.setIconSize(tb.iconSize())
+        tb.setIconSize(QSize(16, 16))
+        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.addToolBar(tb)
 
-        style = self.style()
+        self._theme_actions: list[tuple[QAction, str]] = []
 
         if not self._single_mode:
-            act_folder = QAction(
-                style.standardIcon(QStyle.StandardPixmap.SP_DirOpenIcon),
-                "Папка",
-                self,
-            )
+            act_folder = QAction(self._theme_icon("folder"), "Папка", self)
             act_folder.setShortcut(QKeySequence("Ctrl+O"))
             act_folder.setToolTip("Открыть папку (Ctrl+O)")
             act_folder.triggered.connect(self.open_folder)
             tb.addAction(act_folder)
+            self._theme_actions.append((act_folder, "folder"))
 
-        act_file = QAction(
-            style.standardIcon(QStyle.StandardPixmap.SP_DialogOpenButton),
-            "Файл",
-            self,
-        )
+        act_file = QAction(self._theme_icon("file"), "Файл", self)
         act_file.setShortcut(
             QKeySequence("Ctrl+Shift+O")
             if not self._single_mode
@@ -732,48 +1320,52 @@ class NfoEditorWindow(QMainWindow):
         )
         act_file.triggered.connect(self.open_file)
         tb.addAction(act_file)
+        self._theme_actions.append((act_file, "file"))
 
         tb.addSeparator()
 
-        act_save = QAction(
-            style.standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton),
-            "Сохранить",
-            self,
-        )
+        act_save = QAction(self._theme_icon("save"), "Сохранить", self)
         act_save.setShortcut(QKeySequence("Ctrl+S"))
         act_save.setToolTip("Сохранить (Ctrl+S)")
         act_save.triggered.connect(self.save_file)
         tb.addAction(act_save)
+        self._theme_actions.append((act_save, "save"))
 
         if not self._single_mode:
             tb.addSeparator()
-            act_refresh = QAction(
-                style.standardIcon(QStyle.StandardPixmap.SP_BrowserReload),
-                "Обновить",
-                self,
-            )
+            act_refresh = QAction(self._theme_icon("refresh"), "Обновить", self)
             act_refresh.setShortcut(QKeySequence("F5"))
             act_refresh.setToolTip("Обновить список файлов (F5)")
             act_refresh.triggered.connect(self.refresh_file_list)
             tb.addAction(act_refresh)
+            self._theme_actions.append((act_refresh, "refresh"))
 
         tb.addSeparator()
 
-        act_templates = QAction("📋 Шаблоны", self)
+        act_templates = QAction(
+            self._theme_icon("templates"), "Шаблоны", self
+        )
         act_templates.setToolTip("Шаблоны метаданных")
         act_templates.triggered.connect(self.open_templates_dialog)
         tb.addAction(act_templates)
+        self._theme_actions.append((act_templates, "templates"))
 
         tb.addSeparator()
 
-        act_settings = QAction("⚙", self)
+        act_settings = QAction(
+            self._theme_icon("settings"), "Настройки", self
+        )
         act_settings.setToolTip("Настройки")
         act_settings.triggered.connect(self.open_settings_dialog)
         tb.addAction(act_settings)
+        self._theme_actions.append((act_settings, "settings"))
 
         tb.addSeparator()
 
-        self.act_theme = QAction("☀️", self)
+        theme_icon = "sun" if self.history.get("theme", "dark") == "dark" else "moon"
+        self.act_theme = QAction(
+            self._theme_icon(theme_icon), "Тема", self
+        )
         self.act_theme.setToolTip("Переключить тему")
         self.act_theme.triggered.connect(self._toggle_theme)
         tb.addAction(self.act_theme)
@@ -956,27 +1548,39 @@ class NfoEditorWindow(QMainWindow):
                 if name == "title":
                     h = QHBoxLayout()
                     h.addWidget(widget)
-                    btn_fill_title = QPushButton("⟲")
+                    btn_fill_title = QPushButton()
+                    btn_fill_title.setProperty("role", "icon")
+                    btn_fill_title.setIcon(self._theme_icon("reset"))
+                    btn_fill_title.setIconSize(QSize(14, 14))
                     btn_fill_title.setFixedWidth(30)
                     btn_fill_title.setToolTip(
                         "Автозаполнить именем файла (без расширения)"
                     )
                     btn_fill_title.clicked.connect(self._fill_title_from_filename)
                     h.addWidget(btn_fill_title)
+                    self._icon_buttons.append((btn_fill_title, "reset"))
                     row.addLayout(h)
                 elif name == "original_filename":
                     h = QHBoxLayout()
                     h.addWidget(widget)
-                    btn_fill = QPushButton("⟲")
+                    btn_fill = QPushButton()
+                    btn_fill.setProperty("role", "icon")
+                    btn_fill.setIcon(self._theme_icon("reset"))
+                    btn_fill.setIconSize(QSize(14, 14))
                     btn_fill.setFixedWidth(30)
                     btn_fill.setToolTip("Автозаполнить именем видео")
                     btn_fill.clicked.connect(self._fill_original_filename)
                     h.addWidget(btn_fill)
-                    btn_browse = QPushButton("▶")
+                    self._icon_buttons.append((btn_fill, "reset"))
+                    btn_browse = QPushButton()
+                    btn_browse.setProperty("role", "icon")
+                    btn_browse.setIcon(self._theme_icon("open"))
+                    btn_browse.setIconSize(QSize(14, 14))
                     btn_browse.setFixedWidth(30)
                     btn_browse.setToolTip("Открыть медиафайл")
                     btn_browse.clicked.connect(self.browse_original_file)
                     h.addWidget(btn_browse)
+                    self._icon_buttons.append((btn_browse, "open"))
                     row.addLayout(h)
                 else:
                     row.addWidget(widget)
@@ -1037,17 +1641,24 @@ class NfoEditorWindow(QMainWindow):
 
         # кнопки управления
         video_btns = QHBoxLayout()
-        self.btn_play = QPushButton("▶")
+        self.btn_play = QPushButton()
+        self.btn_play.setProperty("role", "icon")
+        self.btn_play.setIcon(self._theme_icon("play"))
         self.btn_play.setFixedWidth(40)
+        self.btn_play.setToolTip("Воспроизвести / пауза")
         self.btn_play.clicked.connect(self._toggle_play)
-        self.btn_stop = QPushButton("■")
+        self.btn_stop = QPushButton()
+        self.btn_stop.setProperty("role", "icon")
+        self.btn_stop.setIcon(self._theme_icon("stop"))
         self.btn_stop.setFixedWidth(40)
+        self.btn_stop.setToolTip("Остановить")
         self.btn_stop.clicked.connect(self._stop_video)
         video_btns.addWidget(self.btn_play)
         video_btns.addWidget(self.btn_stop)
         video_btns.addStretch()
 
-        self.lbl_volume = QLabel("🔊")
+        self.lbl_volume = QLabel()
+        self.lbl_volume.setPixmap(self._theme_icon("volume").pixmap(16, 16))
         self.lbl_volume.setCursor(Qt.CursorShape.PointingHandCursor)
         self.lbl_volume.setToolTip("Клик — mute/unmute")
         self.lbl_volume.installEventFilter(self)
@@ -1098,7 +1709,7 @@ class NfoEditorWindow(QMainWindow):
         if self.doc.video_path:
             self.fields["original_filename"].setText(self.doc.video_path.name)
             self._mark_dirty()
-            self.fields["original_filename"].setStyleSheet("")
+            self._set_field_state(self.fields["original_filename"], "")
 
     def _update_file_info(self, mp4_path: Path):
         """Обновляет отображение информации о файле."""
@@ -1219,14 +1830,14 @@ class NfoEditorWindow(QMainWindow):
         info_layout.setContentsMargins(0, 0, 0, 8)
         info_box.setLayout(info_layout)
 
-        info_layout.addWidget(
-            QLabel("Информация о файле").setStyleSheet("font-weight: 600;")
-        )
+        info_title = QLabel("Информация о файле")
+        info_title.setStyleSheet("font-weight: 600;")
+        info_layout.addWidget(info_title)
 
         self.lbl_file_info = QLabel()
         self.lbl_file_info.setWordWrap(True)
         self.lbl_file_info.setStyleSheet(
-            "background: palette(window); padding: 8px; border-radius: 4px;"
+            "background: palette(alternate-base); padding: 8px; border-radius: 4px;"
         )
         self.lbl_file_info.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse
@@ -1517,14 +2128,11 @@ class NfoEditorWindow(QMainWindow):
                         5000,
                     )
                 if current_filename and current_filename != expected_filename:
-                    self.fields["original_filename"].setStyleSheet(
-                        """
-                            background: #fff3cd;
-                            color: #000000;
-                        """
+                    self._set_field_state(
+                        self.fields["original_filename"], "warning"
                     )
                 else:
-                    self.fields["original_filename"].setStyleSheet("")
+                    self._set_field_state(self.fields["original_filename"], "")
 
             self._dirty = False
             self._update_title()
@@ -1550,7 +2158,7 @@ class NfoEditorWindow(QMainWindow):
             self.video_slider.setValue(0)
             self._video_duration = 0
             self.lbl_time.setText("00:00 / 00:00")
-            self.btn_play.setText("▶")
+            self.btn_play.setIcon(self._theme_icon("play"))
 
             self.statusBar().showMessage(status, 4000)
             self._update_file_info(mp4_path)
@@ -2021,23 +2629,23 @@ class NfoEditorWindow(QMainWindow):
         self.video_widget.setFocus()
         if self.media_player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             self.media_player.pause()
-            self.btn_play.setText("▶")
+            self.btn_play.setIcon(self._theme_icon("play"))
         else:
             self.media_player.play()
-            self.btn_play.setText("❚❚")
+            self.btn_play.setIcon(self._theme_icon("pause"))
 
     def _pause_video(self):
         self.video_preview.hide()
         self.video_container.show()
         self.media_player.pause()
-        self.btn_play.setText("▶")
+        self.btn_play.setIcon(self._theme_icon("play"))
 
     def _stop_video(self):
         self.video_preview.hide()
         self.video_container.show()
         self.media_player.stop()
         self.media_player.setPosition(0)
-        self.btn_play.setText("▶")
+        self.btn_play.setIcon(self._theme_icon("play"))
 
     def _build_search_text(self, mp4_path: Path) -> str:
         """Собирает строку для поиска: имя файла + поля из .nfo (если есть)."""
@@ -2187,13 +2795,13 @@ class NfoEditorWindow(QMainWindow):
         if self._is_muted:
             # снимаем mute — возвращаем предыдущую громкость
             self.volume_slider.setValue(self._previous_volume)
-            self.lbl_volume.setText("🔊")
+            self.lbl_volume.setPixmap(self._theme_icon("volume").pixmap(16, 16))
             self._is_muted = False
         else:
             # включаем mute — сохраняем текущую громкость и ставим 0
             self._previous_volume = self.volume_slider.value()
             self.volume_slider.setValue(0)
-            self.lbl_volume.setText("🔇")
+            self.lbl_volume.setPixmap(self._theme_icon("volume_off").pixmap(16, 16))
             self._is_muted = True
 
     def _extract_preview_frame(self, mp4_path: Path):
@@ -2341,6 +2949,15 @@ class NfoEditorWindow(QMainWindow):
             print("accept")
             self._apply_template(dlg.result_template)
 
+    def _set_field_state(self, widget: QWidget, state: str):
+        """Выставляет подсветку поля (warning/error) через QSS."""
+        current = widget.property("state") or ""
+        if current == state:
+            return
+        widget.setProperty("state", state)
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+
     def _validate_fields(self):
         """Проверяет корректность полей и подсвечивает ошибки."""
         errors = []
@@ -2350,44 +2967,40 @@ class NfoEditorWindow(QMainWindow):
         year_text = year_widget.text().strip()
         if year_text:
             if not year_text.isdigit() or len(year_text) != 4:
-                year_widget.setStyleSheet(
-                    "background: #ffcccc; color: #000000;"
-                )  # красный фон
+                self._set_field_state(year_widget, "error")
                 errors.append("Год должен быть 4 цифры")
             else:
                 year = int(year_text)
                 if year < 1888 or year > 2100:  # разумный диапазон
-                    year_widget.setStyleSheet("background: #ffcccc; color: #000000;")
+                    self._set_field_state(year_widget, "error")
                     errors.append("Год вне разумного диапазона (1888-2100)")
                 else:
-                    year_widget.setStyleSheet("")
+                    self._set_field_state(year_widget, "")
         else:
-            year_widget.setStyleSheet("")
+            self._set_field_state(year_widget, "")
 
         # проверка title (обязательное)
         title_widget = self.fields["title"]
         title_text = title_widget.text().strip()
         if not title_text:
-            title_widget.setStyleSheet(
-                "background: #fff3cd; color: #000000;"
-            )  # жёлтый фон
+            self._set_field_state(title_widget, "warning")
             errors.append("Title не заполнен")
         else:
-            title_widget.setStyleSheet("")
+            self._set_field_state(title_widget, "")
 
         # проверка original_filename (обязательное)
         filename_widget = self.fields["original_filename"]
         filename_text = filename_widget.text().strip()
         if not filename_text:
-            filename_widget.setStyleSheet("background: #fff3cd; color: #000000;")
+            self._set_field_state(filename_widget, "warning")
             errors.append("Original filename не заполнен")
         else:
             # проверяем совпадение с именем видео
             if self.doc.video_path and filename_text != self.doc.video_path.name:
-                filename_widget.setStyleSheet("background: #ffcccc; color: #000000;")
+                self._set_field_state(filename_widget, "error")
                 errors.append("Original filename не совпадает с именем видео")
             else:
-                filename_widget.setStyleSheet("")
+                self._set_field_state(filename_widget, "")
 
         return errors
 
