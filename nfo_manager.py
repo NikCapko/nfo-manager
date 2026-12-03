@@ -2832,6 +2832,13 @@ class NfoEditorWindow(QMainWindow):
         self._preview_workers.append(worker)
         worker.start()
 
+    def _video_is_active(self) -> bool:
+        """True, если видео уже запущено (идёт воспроизведение или пауза)."""
+        return (
+            self.media_player.playbackState()
+            != QMediaPlayer.PlaybackState.StoppedState
+        )
+
     def _remove_worker(self, worker: PreviewWorker):
         """Удаляет завершённый воркер из списка."""
         if worker in self._preview_workers:
@@ -2843,8 +2850,8 @@ class NfoEditorWindow(QMainWindow):
 
     def _on_preview_ready(self, video_path: str, tmp_path: str):
         """Вызывается в главном потоке, когда кадр готов."""
-        # игнорируем, если уже загружено другое видео
-        if video_path != self._current_preview_path:
+        # игнорируем, если уже загружено другое видео или видео воспроизводится
+        if video_path != self._current_preview_path or self._video_is_active():
             try:
                 os.unlink(tmp_path)
             except Exception:
@@ -2862,7 +2869,7 @@ class NfoEditorWindow(QMainWindow):
         self.video_container.hide()
 
     def _on_preview_failed(self, video_path: str):
-        if video_path != self._current_preview_path:
+        if video_path != self._current_preview_path or self._video_is_active():
             return
         self.video_preview.clear()
         self.video_preview.setText("Нет превью")
