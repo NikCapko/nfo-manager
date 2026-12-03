@@ -1025,10 +1025,10 @@ class NfoEditorWindow(QMainWindow):
                 worker.requestInterruption()
 
         worker = VideoInfoWorker(mp4_path, self)
-        worker.finished.connect(self._on_video_info_ready)
+        worker.succeeded.connect(self._on_video_info_ready)
         worker.failed.connect(self._on_video_info_failed)
+        # убираем воркер только после реального завершения потока
         worker.finished.connect(lambda: self._remove_video_info_worker(worker))
-        worker.failed.connect(lambda: self._remove_video_info_worker(worker))
         self._video_info_workers.append(worker)
         worker.start()
 
@@ -2215,6 +2215,7 @@ class NfoEditorWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent):
         self.media_player.stop()
         if self._confirm_leave():
+            self._stop_workers()
             event.accept()
         else:
             event.ignore()
@@ -2824,11 +2825,10 @@ class NfoEditorWindow(QMainWindow):
         self.video_container.hide()
 
         worker = PreviewWorker(mp4_path, self)
-        worker.finished.connect(self._on_preview_ready)
+        worker.succeeded.connect(self._on_preview_ready)
         worker.failed.connect(self._on_preview_failed)
-        # удаляем воркер только после завершения
+        # удаляем воркер только после реального завершения потока
         worker.finished.connect(lambda: self._remove_worker(worker))
-        worker.failed.connect(lambda: self._remove_worker(worker))
         self._preview_workers.append(worker)
         worker.start()
 
@@ -2847,6 +2847,16 @@ class NfoEditorWindow(QMainWindow):
 
     def _cleanup_workers(self):
         self._preview_workers = [w for w in self._preview_workers if w.isRunning()]
+
+    def _stop_workers(self):
+        """Прерывает и дожидается завершения всех фоновых потоков."""
+        workers = [*self._preview_workers, *self._video_info_workers]
+        for worker in workers:
+            if worker.isRunning():
+                worker.requestInterruption()
+        for worker in workers:
+            if worker.isRunning():
+                worker.wait(2000)
 
     def _on_preview_ready(self, video_path: str, tmp_path: str):
         """Вызывается в главном потоке, когда кадр готов."""

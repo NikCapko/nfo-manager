@@ -1,14 +1,20 @@
+from __future__ import annotations
+
 import json
-from pathlib import Path
 import subprocess
+import time
+from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal
+
+# максимальный таймаут чтения метаданных, сек
+_INFO_TIMEOUT = 5
 
 
 class VideoInfoWorker(QThread):
     """Извлекает метаданные видео в отдельном потоке."""
 
-    finished = pyqtSignal(str, dict)  # (video_path, info_dict)
+    succeeded = pyqtSignal(str, dict)  # (video_path, info_dict)
     failed = pyqtSignal(str)  # video_path
 
     def __init__(self, mp4_path: Path, parent=None):
@@ -35,10 +41,11 @@ class VideoInfoWorker(QThread):
                 "json",
                 str(self.mp4_path),
             ]
-            result = subprocess.run(
-                cmd, capture_output=True, check=True, timeout=5, text=True
-            )
-            data = json.loads(result.stdout)
+            stdout = self._run_process(cmd)
+            if stdout is None:
+                self.failed.emit(str(self.mp4_path))
+                return
+            data = json.loads(stdout)
 
             info = {}
             # видео-поток
@@ -71,6 +78,31 @@ class VideoInfoWorker(QThread):
             if size:
                 info["size_mb"] = int(size) / (1024 * 1024)
 
-            self.finished.emit(str(self.mp4_path), info)
+            self.succeeded.emit(str(self.mp4_path), info)
         except Exception:
             self.failed.emit(str(self.mp4_path))
+
+    def _run_process(self, cmd: list[str]) -> str | None:
+        """Запускает ffprobe, возвращая stdout или None при ошибке/прерывании."""
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        deadline = time.monotonic() + _INFO_TIMEOUT
+        try:
+            while proc.poll() is None:
+                if self.isInterruptionRequested() or time.monotonic() > deadline:
+                    proc.kill()
+                    proc.wait()
+                    return None
+                self.msleep(50)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+        if proc.returncode != 0:
+            return None
+        stdout, _ = proc.communicate()
+        return stdout
