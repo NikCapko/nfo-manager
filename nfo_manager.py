@@ -2768,6 +2768,11 @@ class NfoEditorWindow(QMainWindow):
                 elif key == Qt.Key.Key_Space:
                     self._toggle_play()
                     return True
+                elif Qt.Key.Key_0 <= key <= Qt.Key.Key_9:
+                    # цифры 0–9 — перемотка на 0–90 % длительности
+                    if duration <= 0:
+                        return True
+                    new_pos = int(duration * (key - Qt.Key.Key_0) / 10)
                 elif key == Qt.Key.Key_Escape:
                     self._stop_video()
                     return True
