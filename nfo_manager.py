@@ -80,7 +80,7 @@ from video_info_worker import VideoInfoWorker
 NAMES = [
     "title",
     "originaltitle",
-    "year",
+    # "year",
     "original_filename",
     # "rating",
     "plot",
@@ -88,7 +88,7 @@ NAMES = [
 TITLES = {
     "title": "Название",
     "originaltitle": "Оригинальное название",
-    "year": "Год",
+    # "year": "Год",
     "original_filename": "Название файла",
     # "rating": "Title 2",
     "plot": "Сюжет",
@@ -98,12 +98,12 @@ TITLES = {
 HISTORY_PATH = Path.home() / ".config" / "nfo_editor" / "history.json"
 DEFAULT_HISTORY = {
     "studios": [],
-    "genres": [],
+    # "genres": [],
     "tags": [],
     "actors": [],  # list of {"name": "...", "role": "..."}
     "last_folder": "",
     "recursive": False,
-    "templates": {},  # {"Имя шаблона": {"genres": [], "tags": [], "studios": []}}
+    "templates": {},  # {"Имя шаблона": {"tags": [], "studios": []}}
     "show_preview": True,
     "show_subtitles": True,
     "theme": "dark",
@@ -848,20 +848,8 @@ class NfoDocument:
             el = ET.SubElement(self.root, "studio")
             el.text = g
 
-    def get_genres(self):
-        if self.root is None:
-            return []
-        return [g.text for g in self.root.findall("genre") if g.text]
-
-    def set_genres(self, genres):
-        if self.root is None:
-            return
-        for g in list(self.root.findall("genre")):
-            self.root.remove(g)
-        for g in genres:
-            el = ET.SubElement(self.root, "genre")
-            el.text = g
-
+    # get_genres removed
+    # set_genres removed
     def get_tags(self):
         if self.root is None:
             return []
@@ -1589,13 +1577,17 @@ class NfoEditorWindow(QMainWindow):
 
         left_layout.addWidget(form, 1)
 
-        left_layout.addWidget(self._build_list_box("Студии", "studios"))
+        # Добавляем Теги и видео в левый столбец
         left_layout.addWidget(self._build_list_box("Теги", "tags"))
-
+        # создаём video_preview раньше, чтобы можно было добавить в layout
         self.video_preview = AspectRatioLabel()
         self.video_preview.setFixedHeight(200)
         self.video_preview.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.video_preview.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        left_layout.addWidget(self.video_preview, 1)
+
+        # Studios and Tags moved to right panel
         left_layout.addWidget(self.video_preview, 1)
 
         # контейнер для видео + overlay субтитров
@@ -1778,11 +1770,7 @@ class NfoEditorWindow(QMainWindow):
             self.list_studios = lst
             btn_add.clicked.connect(self.add_studio)
             btn_remove.clicked.connect(self.remove_studio)
-        elif kind == "genres":
-            self.list_genres = lst
-            btn_add.clicked.connect(self.add_genre)
-            btn_remove.clicked.connect(self.remove_genre)
-        else:
+        if kind == "tags":
             self.list_tags = lst
             btn_add.clicked.connect(self.add_tag)
             btn_remove.clicked.connect(self.remove_tag)
@@ -1816,12 +1804,13 @@ class NfoEditorWindow(QMainWindow):
         aa.addStretch()
         right_layout.addLayout(aa)
 
-        right_layout.addWidget(self._build_list_box("Жанры", "genres"))
-
+        # studios and tags moved from left to right
+        right_layout.addWidget(self._build_list_box("Студии", "studios"))
+        # Теги и видео помещены в левый столбец
         right_layout.addWidget(QLabel("Исходный XML (предпросмотр)"))
         self.raw_xml = QTextEdit()
         self.raw_xml.setReadOnly(True)
-        self.raw_xml.setMinimumHeight(300)
+        self.raw_xml.setMinimumHeight(200)
         right_layout.addWidget(self.raw_xml)
 
         # Информация о файле
@@ -2182,7 +2171,7 @@ class NfoEditorWindow(QMainWindow):
             else:
                 widget.setText("")
         self.list_studios.clear()
-        self.list_genres.clear()
+        # self.list_genres removed
         self.list_tags.clear()
         self.table_actors.setRowCount(0)
         self.raw_xml.setPlainText("")
@@ -2432,9 +2421,8 @@ class NfoEditorWindow(QMainWindow):
         for s in self.doc.get_studios():
             self.list_studios.addItem(s)
 
-        self.list_genres.clear()
-        for g in self.doc.get_genres():
-            self.list_genres.addItem(g)
+        # self.list_genres removed
+        # genres removed
 
         self.list_tags.clear()
         for t in self.doc.get_tags():
@@ -2465,9 +2453,9 @@ class NfoEditorWindow(QMainWindow):
         self.doc.set_studios(studios)
 
         genres = [
-            self.list_genres.item(i).text() for i in range(self.list_genres.count())
+            # genres removed
         ]
-        self.doc.set_genres(genres)
+        # genres removed
 
         tags = [self.list_tags.item(i).text() for i in range(self.list_tags.count())]
         self.doc.set_tags(tags)
@@ -2527,21 +2515,7 @@ class NfoEditorWindow(QMainWindow):
             self.list_studios.takeItem(self.list_studios.row(item))
             self._mark_dirty()
 
-    def add_genre(self):
-        text = self._pick_from_history(
-            "Добавить жанр",
-            "Название жанра (можно выбрать из истории или ввести новое):",
-            self.history.get("genres", []),
-        )
-        if text:
-            self.list_genres.addItem(text)
-            add_to_history_list(self.history, "genres", text)
-            self._mark_dirty()
-
-    def remove_genre(self):
-        for item in self.list_genres.selectedItems():
-            self.list_genres.takeItem(self.list_genres.row(item))
-            self._mark_dirty()
+    # genres functionality removed
 
     def add_tag(self):
         text = self._pick_from_history(
@@ -2894,9 +2868,7 @@ class NfoEditorWindow(QMainWindow):
     def _get_current_metadata(self) -> dict:
         """Возвращает текущие жанры/теги/студии из формы."""
         return {
-            "genres": [
-                self.list_genres.item(i).text() for i in range(self.list_genres.count())
-            ],
+            # genres removed
             "tags": [
                 self.list_tags.item(i).text() for i in range(self.list_tags.count())
             ],
@@ -2931,17 +2903,8 @@ class NfoEditorWindow(QMainWindow):
             return
         mode = "replace" if clicked is btn_replace else "add"
 
-        # жанры
-        if mode == "replace":
-            self.list_genres.clear()
-        existing_genres = {
-            self.list_genres.item(i).text() for i in range(self.list_genres.count())
-        }
-        for g in tpl.get("genres", []):
-            if g and g not in existing_genres:
-                self.list_genres.addItem(g)
-
-        # теги
+        # genres removed
+                # теги
         if mode == "replace":
             self.list_tags.clear()
         existing_tags = {
@@ -2985,21 +2948,11 @@ class NfoEditorWindow(QMainWindow):
         errors = []
 
         # проверка года
-        year_widget = self.fields["year"]
-        year_text = year_widget.text().strip()
-        if year_text:
-            if not year_text.isdigit() or len(year_text) != 4:
-                self._set_field_state(year_widget, "error")
-                errors.append("Год должен быть 4 цифры")
-            else:
-                year = int(year_text)
-                if year < 1888 or year > 2100:  # разумный диапазон
-                    self._set_field_state(year_widget, "error")
-                    errors.append("Год вне разумного диапазона (1888-2100)")
-                else:
-                    self._set_field_state(year_widget, "")
-        else:
-            self._set_field_state(year_widget, "")
+        # year widget removed
+        # year text removed
+        # year validation removed
+        # removed
+        # removed
 
         # проверка title (обязательное)
         title_widget = self.fields["title"]

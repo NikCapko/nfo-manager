@@ -87,8 +87,7 @@ class TemplatesDialog(QDialog):
         name = current.text()
         tpl = self.templates.get(name, {})
         lines = []
-        if tpl.get("genres"):
-            lines.append(f"<b>Жанры:</b> {', '.join(tpl['genres'])}")
+        # genres removed from template preview
         if tpl.get("tags"):
             lines.append(f"<b>Теги:</b> {', '.join(tpl['tags'])}")
         if tpl.get("studios"):
