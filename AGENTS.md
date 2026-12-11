@@ -37,6 +37,7 @@
 | --- | --- |
 | `nfo_manager.py` | Точка входа. `NfoDocument` (загрузка/сохранение XML) и `NfoEditorWindow` (весь UI, ~2500 строк) |
 | `settings_dialog.py` | Диалог настроек (`QDialog`) |
+| `styles.py` | Общие стили QSS и палитры тёмной/светлой темы VS Code |
 | `templates_dialog.py` | Диалог шаблонов жанров/тегов/студий |
 | `subtitle_parser.py` | Парсеры SRT (`SubtitleParser`) и ASS (`AssParser`) → `[(start_ms, end_ms, text)]` |
 | `preview_worker.py` | `QThread`: кадр-превью через `ffmpeg` |
