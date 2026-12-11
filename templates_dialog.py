@@ -14,6 +14,8 @@ from PyQt6.QtWidgets import (
 )
 
 
+from typing import Optional
+
 class TemplatesDialog(QDialog):
     """Диалог управления шаблонами метаданных."""
 
