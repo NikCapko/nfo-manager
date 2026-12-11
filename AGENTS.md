@@ -38,7 +38,7 @@
 | `nfo_manager.py` | Точка входа. `NfoDocument` (загрузка/сохранение XML) и `NfoEditorWindow` (весь UI, ~2500 строк) |
 | `settings_dialog.py` | Диалог настроек (`QDialog`) |
 | `styles.py` | Общие стили QSS и палитры тёмной/светлой темы VS Code |
-| `templates_dialog.py` | Диалог шаблонов жанров/тегов/студий |
+| `templates_dialog.py` | Диалог шаблонов тегов/студий |
 | `subtitle_parser.py` | Парсеры SRT (`SubtitleParser`) и ASS (`AssParser`) → `[(start_ms, end_ms, text)]` |
 | `preview_worker.py` | `QThread`: кадр-превью через `ffmpeg` |
 | `video_info_worker.py` | `QThread`: метаданные через `ffprobe` (разрешение, кодек, длительность, размер) |
@@ -49,7 +49,7 @@
 ## Конфигурация
 
 Единый JSON: `~/.config/nfo_editor/history.json`. Там хранятся история ввода
-(студии, жанры, теги, актёры), `last_folder`, `recursive`, `theme`, `templates`,
+(студии, теги, актёры), `last_folder`, `recursive`, `theme`, `templates`,
 `show_preview`, `subtitle_font_size`, `show_subtitles`.
 
 - Схема и значения по умолчанию — `DEFAULT_HISTORY` в `nfo_manager.py`.

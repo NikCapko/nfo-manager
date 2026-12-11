@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from PyQt6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -20,7 +22,7 @@ class SettingsDialog(QDialog):
         self.resize(400, 200)
         self._build_ui()
 
-    def _build_ui(self):
+    def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
 
         # --- Группа "Видео" ---
@@ -69,7 +71,7 @@ class SettingsDialog(QDialog):
         btn_box.rejected.connect(self.reject)
         layout.addWidget(btn_box)
 
-    def _on_accept(self):
+    def _on_accept(self) -> None:
         self.settings["show_preview"] = self.chk_show_preview.isChecked()
         self.settings["show_subtitles"] = self.chk_show_subtitles.isChecked()
         self.settings["subtitle_font_size"] = self.spin_sub_font.value()

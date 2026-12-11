@@ -1,5 +1,9 @@
+from __future__ import annotations
+
+import re
 from pathlib import Path
 from typing import Optional
+
 
 class SubtitleParser:
     """Парсер SRT-файлов."""
@@ -20,7 +24,7 @@ class SubtitleParser:
 
         subtitles = []
         for block in blocks:
-            lines = [l.strip() for l in block.split("\n") if l.strip()]
+            lines = [line.strip() for line in block.split("\n") if line.strip()]
             if len(lines) < 2:
                 continue
             # ищем строку с таймкодами
@@ -35,8 +39,12 @@ class SubtitleParser:
             time_parts = lines[time_line_idx].split("-->")
             if len(time_parts) != 2:
                 continue
-            start = SubtitleParser._parse_time(time_parts[0].strip())
-            end = SubtitleParser._parse_time(time_parts[1].strip())
+            start_token = time_parts[0].strip().split()
+            end_token = time_parts[1].strip().split()
+            if not start_token or not end_token:
+                continue
+            start = SubtitleParser._parse_time(start_token[0])
+            end = SubtitleParser._parse_time(end_token[0])
             text = "<br>".join(lines[time_line_idx + 1 :])
             if start is not None and end is not None:
                 subtitles.append((start, end, text))
@@ -64,6 +72,7 @@ class SubtitleParser:
 
 class AssParser:
     """Парсер ASS/SSA файлов субтитров."""
+
     @staticmethod
     def parse(path: Path) -> list[tuple[int, int, str]]:
         """Возвращает список (start_ms, end_ms, text)."""
@@ -132,7 +141,6 @@ class AssParser:
     @staticmethod
     def _clean_ass_text(text: str) -> str:
         """Удаляет ASS теги форматирования."""
-        import re
         # удаляем теги в фигурных скобках: {\b1}, {\an8}, и т.д.
         text = re.sub(r"\{[^}]*\}", "", text)
         # заменяем \N на перенос строки

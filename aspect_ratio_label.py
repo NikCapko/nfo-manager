@@ -1,4 +1,8 @@
-from PyQt6.QtCore import QSize, Qt
+from __future__ import annotations
+
+from typing import Optional
+
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QLabel
 
@@ -15,6 +19,11 @@ class AspectRatioLabel(QLabel):
     def setPixmap(self, pixmap: QPixmap):
         self._pixmap = pixmap
         self._update_scaled()
+
+    def clear(self):
+        """Сбрасывает сохранённый pixmap, чтобы он не вернулся при resize."""
+        self._pixmap = None
+        super().clear()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

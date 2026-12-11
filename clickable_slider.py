@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QSlider, QStyle, QStyleOptionSlider
 
@@ -23,14 +25,14 @@ class ClickableSlider(QSlider):
                 return
 
             # Иначе прыгаем в точку клика
-            value = self._pixelPosToRangeValue(event.position().x())
+            value = self._pixel_pos_to_range_value(event.position().x())
             self.setValue(value)
             self.sliderMoved.emit(value)
             event.accept()
         else:
             super().mousePressEvent(event)
 
-    def _pixelPosToRangeValue(self, pos: float) -> int:
+    def _pixel_pos_to_range_value(self, pos: float) -> int:
         opt = QStyleOptionSlider()
         self.initStyleOption(opt)
 

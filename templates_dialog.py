@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import Optional
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QAbstractItemView,
@@ -14,8 +18,6 @@ from PyQt6.QtWidgets import (
 )
 
 
-from typing import Optional
-
 class TemplatesDialog(QDialog):
     """Диалог управления шаблонами метаданных."""
 
@@ -27,7 +29,7 @@ class TemplatesDialog(QDialog):
         self.resize(420, 360)
         self._build_ui()
 
-    def _build_ui(self):
+    def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("Выберите шаблон для применения:"))
 
@@ -87,7 +89,6 @@ class TemplatesDialog(QDialog):
         name = current.text()
         tpl = self.templates.get(name, {})
         lines = []
-        # genres removed from template preview
         if tpl.get("tags"):
             lines.append(f"<b>Теги:</b> {', '.join(tpl['tags'])}")
         if tpl.get("studios"):
@@ -103,14 +104,14 @@ class TemplatesDialog(QDialog):
         self.accept()
 
     def _on_create(self):
-        # родителю нужно будет передать текущие жанры/теги/студии
+        # родителю нужно будет передать текущие теги/студии
         parent = self.parent()
         if not hasattr(parent, "_get_current_metadata"):
             return
         current = parent._get_current_metadata()
         if not any(current.values()):
             QMessageBox.information(
-                self, "Шаблон", "Сначала заполните жанры/теги/студии в форме."
+                self, "Шаблон", "Сначала заполните теги/студии в форме."
             )
             return
         name, ok = QInputDialog.getText(self, "Новый шаблон", "Название шаблона:")
@@ -146,7 +147,7 @@ class TemplatesDialog(QDialog):
         current = parent._get_current_metadata()
         if not any(current.values()):
             QMessageBox.information(
-                self, "Шаблон", "Сначала заполните жанры/теги/студии в форме."
+                self, "Шаблон", "Сначала заполните теги/студии в форме."
             )
             return
         name = item.text()
@@ -171,6 +172,7 @@ class TemplatesDialog(QDialog):
         del self.templates[name]
         self._notify_change()
         self.list_templates.takeItem(self.list_templates.row(item))
+        self._on_selection_changed(self.list_templates.currentItem(), None)
 
     def _notify_change(self):
         """Сообщает родителю об изменении словаря шаблонов."""

@@ -5,16 +5,17 @@ Features:
 - Left panel: all .mp4 files in the current folder (optional subfolders)
 - For each .mp4, looks for a matching .nfo (same name, .nfo extension)
 - If .nfo exists — loads it; if not — starts with empty fields
-- Edit main movie fields: title, originaltitle, year, plot, original_filename
-- Edit studios, genres (categories), actors (name + role), and tags
+- Edit main movie fields: title, originaltitle, plot, original_filename
+- Edit studios, tags, actors (name + role)
+- Video preview, playback, subtitles (SRT/ASS/VTT) and file metadata
 - Preserve other XML nodes when saving (only update the nodes we touch)
-- History of previously used studios, genres, tags and actors (saved to config)
+- History of previously used studios, tags and actors (saved to config)
 
 Dependencies:
     pip install PyQt6
 
 Run:
-    python3 nfo_editor_pyqt.py [path_to_file.mp4 | path_to_file.nfo | path_to_folder]
+    python3 nfo_manager.py [path_to_file.mp4 | path_to_file.nfo | path_to_folder]
 """
 
 from __future__ import annotations
@@ -98,7 +99,6 @@ TITLES = {
 HISTORY_PATH = Path.home() / ".config" / "nfo_editor" / "history.json"
 DEFAULT_HISTORY = {
     "studios": [],
-    # "genres": [],
     "tags": [],
     "actors": [],  # list of {"name": "...", "role": "..."}
     "last_folder": "",
@@ -106,6 +106,7 @@ DEFAULT_HISTORY = {
     "templates": {},  # {"Имя шаблона": {"tags": [], "studios": []}}
     "show_preview": True,
     "show_subtitles": True,
+    "subtitle_font_size": 16,
     "theme": "dark",
 }
 
@@ -396,8 +397,6 @@ class NfoDocument:
             el = ET.SubElement(self.root, "studio")
             el.text = g
 
-    # get_genres removed
-    # set_genres removed
     def get_tags(self):
         if self.root is None:
             return []
@@ -654,7 +653,7 @@ class NfoEditorWindow(QMainWindow):
                 QMessageBox.warning(
                     self,
                     "Упрощённый режим",
-                    "В режиме --single нужно указать путь к .nfo или .mp4 файлу, а не к папке.",
+                    "В режиме одного файла нужно указать путь к .nfo или .mp4 файлу, а не к папке.",
                 )
                 return
             suffix = path.suffix.lower()
@@ -729,6 +728,8 @@ class NfoEditorWindow(QMainWindow):
                         self._load_video_info(self.doc.video_path)
                         self._load_subtitles(self.doc.video_path)
                         self._update_file_info(self.doc.video_path)
+                    else:
+                        self._clear_video_state()
                     self._validate_fields()
                 except Exception as e:
                     QMessageBox.critical(self, "Ошибка", f"Не удалось открыть:\n{e}")
@@ -948,7 +949,6 @@ class NfoEditorWindow(QMainWindow):
         )
         self.list_files.setUniformItemSizes(True)
         self.list_files.currentItemChanged.connect(self._on_file_current_changed)
-        self.list_files.itemClicked.connect(self._on_file_double_clicked)
         self.list_files.itemDoubleClicked.connect(self.browse_original_file)
         layout.addWidget(self.list_files, 1)
 
@@ -1007,6 +1007,12 @@ class NfoEditorWindow(QMainWindow):
         if new_name == mp4_path.name:
             return
 
+        if "/" in new_name or "\\" in new_name:
+            QMessageBox.warning(
+                self, "Ошибка", "Имя файла не должно содержать разделители пути."
+            )
+            return
+
         new_path = mp4_path.parent / new_name
         if new_path.exists():
             QMessageBox.warning(
@@ -1017,19 +1023,15 @@ class NfoEditorWindow(QMainWindow):
         # собираем все связанные файлы
         base = mp4_path.stem
         new_base = new_path.stem
-        files_to_rename = [
-            (mp4_path, new_path),
-            (mp4_path.with_suffix(".nfo"), new_path.with_suffix(".nfo")),
-            (
-                mp4_path.parent / f"{base}.en.srt",
-                new_path.parent / f"{new_base}.en.srt",
-            ),
-            (
-                mp4_path.parent / f"{base}.ru.srt",
-                new_path.parent / f"{new_base}.ru.srt",
-            ),
-            (mp4_path.parent / f"{base}.srt", new_path.parent / f"{new_base}.srt"),
-            (mp4_path.parent / f"{base}.ass", new_path.parent / f"{new_base}.ass"),
+        related = [mp4_path.with_suffix(".nfo")]
+        for ext in (".srt", ".ass", ".vtt"):
+            related.append(mp4_path.parent / f"{base}{ext}")
+            related.append(mp4_path.parent / f"{base}.en{ext}")
+            related.append(mp4_path.parent / f"{base}.ru{ext}")
+        files_to_rename = [(mp4_path, new_path)]
+        files_to_rename += [
+            (old, new_path.parent / f"{new_base}{old.name[len(base):]}")
+            for old in related
         ]
 
         # переименовываем
@@ -1051,6 +1053,13 @@ class NfoEditorWindow(QMainWindow):
 
         # обновляем список
         self._scan_and_fill(select=new_path)
+        if self.doc.video_path and self._paths_equal(self.doc.video_path, mp4_path):
+            self.doc.video_path = new_path
+            self.doc.path = new_path.with_suffix(".nfo")
+            self._current_preview_path = str(new_path)
+            self.media_player.setSource(QUrl.fromLocalFile(str(new_path)))
+            self._update_title()
+            self._update_file_info(new_path)
         self.statusBar().showMessage(f"Переименовано: {new_path.name}", 3000)
 
     def _build_form_panel(self) -> QWidget:
@@ -1135,9 +1144,6 @@ class NfoEditorWindow(QMainWindow):
 
         left_layout.addWidget(self.video_preview, 1)
 
-        # Studios and Tags moved to right panel
-        left_layout.addWidget(self.video_preview, 1)
-
         # контейнер для видео + overlay субтитров
         self.video_container = QWidget()
         self.video_container.setFixedHeight(200)
@@ -1163,9 +1169,10 @@ class NfoEditorWindow(QMainWindow):
 
         self.video_preview.installEventFilter(self)
         self.video_widget.installEventFilter(self)
+        self.video_container.installEventFilter(self)
 
-        # субтитры под видео
-        self.subtitle_label = QLabel()
+        # субтитры — overlay поверх видео
+        self.subtitle_label = QLabel(self.video_container)
         self.subtitle_label.setAlignment(
             Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom
         )
@@ -1177,7 +1184,9 @@ class NfoEditorWindow(QMainWindow):
             "font-size: 16px; min-height: 30px;"
         )
         self.subtitle_label.hide()
-        left_layout.addWidget(self.subtitle_label)
+        self.subtitle_label.setAttribute(
+            Qt.WidgetAttribute.WA_TransparentForMouseEvents, True
+        )
 
         # кнопки управления
         video_btns = QHBoxLayout()
@@ -1387,10 +1396,7 @@ class NfoEditorWindow(QMainWindow):
 
     def _connect_dirty_signals(self):
         for name, widget in self.fields.items():
-            if isinstance(widget, QTextEdit):
-                widget.textChanged.connect(self._mark_dirty)
-            else:
-                widget.textChanged.connect(self._mark_dirty)
+            widget.textChanged.connect(self._mark_dirty)
             if isinstance(widget, QLineEdit):
                 widget.textChanged.connect(self._validate_fields)
 
@@ -1457,9 +1463,9 @@ class NfoEditorWindow(QMainWindow):
         if subs["ru"]:
             sub_marks.append("RU")
 
-        sub_suffix = f" [{', '.join(sub_marks)}] " if sub_marks else ""
+        sub_suffix = f" [{', '.join(sub_marks)}]" if sub_marks else ""
 
-        return prefix + base
+        return prefix + base + sub_suffix
 
     def _display_name(self, path: Path) -> str:
         if self.current_folder and self.chk_recursive.isChecked():
@@ -1611,15 +1617,6 @@ class NfoEditorWindow(QMainWindow):
             return
         self._load_for_mp4(mp4_path)
 
-    def _on_file_double_clicked(self, item: QListWidgetItem):
-        mp4_path = Path(item.data(Qt.ItemDataRole.UserRole))
-        if self.doc.video_path and self._paths_equal(mp4_path, self.doc.video_path):
-            return
-        if not self._confirm_leave():
-            self._reselect_current_doc()
-            return
-        self._load_for_mp4(mp4_path)
-
     def _reselect_current_doc(self):
         current_mp4 = self.doc.video_path
         if not current_mp4:
@@ -1664,7 +1661,6 @@ class NfoEditorWindow(QMainWindow):
                         f"⚠ original_filename не совпадает с именем видео: {current_filename} ≠ {expected_filename}",
                         5000,
                     )
-                if current_filename and current_filename != expected_filename:
                     self._set_field_state(
                         self.fields["original_filename"], "warning"
                     )
@@ -1719,7 +1715,6 @@ class NfoEditorWindow(QMainWindow):
             else:
                 widget.setText("")
         self.list_studios.clear()
-        # self.list_genres removed
         self.list_tags.clear()
         self.table_actors.setRowCount(0)
         self.raw_xml.setPlainText("")
@@ -1769,6 +1764,9 @@ class NfoEditorWindow(QMainWindow):
         if not path.exists():
             return
         if not self._confirm_leave():
+            return
+        if self._single_mode:
+            self._open_initial_path(path)
             return
         suffix = path.suffix.lower()
         if path.is_dir():
@@ -1872,6 +1870,8 @@ class NfoEditorWindow(QMainWindow):
                     self._load_video_info(self.doc.video_path)
                     self._load_subtitles(self.doc.video_path)
                     self._update_file_info(self.doc.video_path)
+                else:
+                    self._clear_video_state()
                 self._validate_fields()
             except Exception as e:
                 QMessageBox.critical(self, "Ошибка", f"Не удалось открыть файл:\n{e}")
@@ -1944,9 +1944,10 @@ class NfoEditorWindow(QMainWindow):
             self._update_doc_from_ui()
             self.doc.save(Path(path))
             self._dirty = False
-            if self.current_folder is None:
-                self.current_folder = Path(path).parent
-            self._scan_and_fill(select=self.doc.video_path)
+            if not self._single_mode:
+                if self.current_folder is None:
+                    self.current_folder = Path(path).parent
+                self._scan_and_fill(select=self.doc.video_path)
             self._update_title()
             self.statusBar().showMessage(f"Сохранено: {path}", 3000)
             return True
@@ -1968,9 +1969,6 @@ class NfoEditorWindow(QMainWindow):
         self.list_studios.clear()
         for s in self.doc.get_studios():
             self.list_studios.addItem(s)
-
-        # self.list_genres removed
-        # genres removed
 
         self.list_tags.clear()
         for t in self.doc.get_tags():
@@ -1999,11 +1997,6 @@ class NfoEditorWindow(QMainWindow):
             self.list_studios.item(i).text() for i in range(self.list_studios.count())
         ]
         self.doc.set_studios(studios)
-
-        genres = [
-            # genres removed
-        ]
-        # genres removed
 
         tags = [self.list_tags.item(i).text() for i in range(self.list_tags.count())]
         self.doc.set_tags(tags)
@@ -2062,8 +2055,6 @@ class NfoEditorWindow(QMainWindow):
         for item in self.list_studios.selectedItems():
             self.list_studios.takeItem(self.list_studios.row(item))
             self._mark_dirty()
-
-    # genres functionality removed
 
     def add_tag(self):
         text = self._pick_from_history(
@@ -2170,6 +2161,19 @@ class NfoEditorWindow(QMainWindow):
         self.media_player.setPosition(0)
         self.btn_play.setIcon(self._theme_icon("play"))
 
+    def _clear_video_state(self):
+        """Сбрасывает плеер, когда у .nfo нет соответствующего видео."""
+        self.media_player.stop()
+        self.media_player.setSource(QUrl())
+        self.video_preview.clear()
+        self.video_preview.hide()
+        self.video_container.hide()
+        self._subtitles = {}
+        self._available_sub_langs = []
+        self._current_sub_lang = None
+        self._update_subtitle_button()
+        self.lbl_file_info.setText("Видео не найдено")
+
     def _build_search_text(self, mp4_path: Path) -> str:
         """Собирает строку для поиска: имя файла + поля из .nfo (если есть)."""
         parts = [mp4_path.name]
@@ -2251,13 +2255,7 @@ class NfoEditorWindow(QMainWindow):
 
         if obj == self.video_container and event.type() == event.Type.Resize:
             # позиционируем overlay внизу контейнера
-            w = self.video_container.width()
-            h = self.video_container.height()
-            label_w = max(100, w - 40)
-            label_h = self.subtitle_label.sizeHint().height()
-            self.subtitle_label.setFixedWidth(label_w)
-            self.subtitle_label.move((w - label_w) // 2, h - label_h - 10)
-            self.subtitle_label.raise_()
+            self._position_subtitle_label()
             return False
 
         if obj == self.video_preview and event.type() == event.Type.MouseButtonPress:
@@ -2312,7 +2310,11 @@ class NfoEditorWindow(QMainWindow):
                 self._pause_video()
                 self.browse_original_file()
                 return True
-        if obj == self.lbl_volume and event.type() == event.Type.MouseButtonPress:
+        if (
+            hasattr(self, "lbl_volume")
+            and obj == self.lbl_volume
+            and event.type() == event.Type.MouseButtonPress
+        ):
             self._toggle_mute()
             return True
 
@@ -2372,9 +2374,6 @@ class NfoEditorWindow(QMainWindow):
             self._preview_workers.remove(worker)
         worker.deleteLater()
 
-    def _cleanup_workers(self):
-        self._preview_workers = [w for w in self._preview_workers if w.isRunning()]
-
     def _stop_workers(self):
         """Прерывает и дожидается завершения всех фоновых потоков."""
         workers = [*self._preview_workers, *self._video_info_workers]
@@ -2414,9 +2413,8 @@ class NfoEditorWindow(QMainWindow):
         self.video_container.hide()
 
     def _get_current_metadata(self) -> dict:
-        """Возвращает текущие жанры/теги/студии из формы."""
+        """Возвращает текущие теги/студии из формы."""
         return {
-            # genres removed
             "tags": [
                 self.list_tags.item(i).text() for i in range(self.list_tags.count())
             ],
@@ -2451,8 +2449,7 @@ class NfoEditorWindow(QMainWindow):
             return
         mode = "replace" if clicked is btn_replace else "add"
 
-        # genres removed
-                # теги
+        # теги
         if mode == "replace":
             self.list_tags.clear()
         existing_tags = {
@@ -2479,7 +2476,6 @@ class NfoEditorWindow(QMainWindow):
         """Открывает диалог шаблонов и применяет выбранный."""
         dlg = TemplatesDialog(self.history.get("templates", {}), self)
         if dlg.exec() == QDialog.DialogCode.Accepted and dlg.result_template:
-            print("accept")
             self._apply_template(dlg.result_template)
 
     def _set_field_state(self, widget: QWidget, state: str):
@@ -2546,6 +2542,24 @@ class NfoEditorWindow(QMainWindow):
             f"padding: 6px 12px; border-radius: 4px; "
             f"font-size: {size}px; margin: 10px;"
         )
+        self._position_subtitle_label()
+
+    def _position_subtitle_label(self):
+        """Размещает подпись субтитров внизу видео-контейнера."""
+        if not hasattr(self, "subtitle_label"):
+            return
+        w = self.video_container.width()
+        h = self.video_container.height()
+        if w <= 0 or h <= 0:
+            return
+        label_w = max(100, w - 40)
+        self.subtitle_label.setFixedWidth(label_w)
+        label_h = self.subtitle_label.heightForWidth(label_w)
+        if label_h <= 0:
+            label_h = self.subtitle_label.sizeHint().height()
+        self.subtitle_label.setFixedHeight(label_h)
+        self.subtitle_label.move((w - label_w) // 2, max(0, h - label_h - 10))
+        self.subtitle_label.raise_()
 
     def _subtitles_enabled(self) -> bool:
         """Включено ли отображение субтитров в настройках."""
@@ -2561,12 +2575,12 @@ class NfoEditorWindow(QMainWindow):
         folder = mp4_path.parent
 
         for lang, suffixes in [
-            ("en", [".en.srt", ".en.ass"]),
-            ("ru", [".ru.srt", ".ru.ass", ".ass"]),
+            ("en", [".en.srt", ".en.ass", ".en.vtt"]),
+            ("ru", [".ru.srt", ".ru.ass", ".ru.vtt", ".srt", ".ass", ".vtt"]),
         ]:
             for suffix in suffixes:
                 path = folder / f"{base}{suffix}"
-                if suffix.endswith(".srt"):
+                if suffix.endswith((".srt", ".vtt")):
                     subs = SubtitleParser.parse(path)
                 elif suffix.endswith(".ass"):
                     subs = AssParser.parse(path)
@@ -2574,7 +2588,6 @@ class NfoEditorWindow(QMainWindow):
                     subs = None
 
                 if subs:
-                    print(f"has subs subs = {subs}")
                     self._subtitles[lang] = subs
                     self._available_sub_langs.append(lang)
                     break  # если нашли SRT, не ищем ASS для этого языка
@@ -2641,7 +2654,7 @@ class NfoEditorWindow(QMainWindow):
         if not subs:
             self.subtitle_label.hide()
             return
-        # бинарный поиск подходящей субтитры
+        # ищем подходящую реплику по текущей позиции
         text = None
         for start, end, t in subs:
             if start <= position <= end:
@@ -2652,6 +2665,7 @@ class NfoEditorWindow(QMainWindow):
         if text:
             self.subtitle_label.setText(text)
             self.subtitle_label.show()
+            self._position_subtitle_label()
         else:
             self.subtitle_label.hide()
 
