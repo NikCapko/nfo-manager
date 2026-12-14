@@ -1138,7 +1138,7 @@ class NfoEditorWindow(QMainWindow):
         left_layout.addWidget(self._build_list_box("Теги", "tags"))
         # создаём video_preview раньше, чтобы можно было добавить в layout
         self.video_preview = AspectRatioLabel()
-        self.video_preview.setFixedHeight(200)
+        self.video_preview.setFixedHeight(370)
         self.video_preview.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.video_preview.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -1146,7 +1146,7 @@ class NfoEditorWindow(QMainWindow):
 
         # контейнер для видео + overlay субтитров
         self.video_container = QWidget()
-        self.video_container.setFixedHeight(200)
+        self.video_container.setFixedHeight(370)
         video_container_layout = QVBoxLayout()
         video_container_layout.setContentsMargins(0, 0, 0, 0)
         video_container_layout.setSpacing(0)
@@ -1367,7 +1367,7 @@ class NfoEditorWindow(QMainWindow):
         right_layout.addWidget(QLabel("Исходный XML (предпросмотр)"))
         self.raw_xml = QTextEdit()
         self.raw_xml.setReadOnly(True)
-        self.raw_xml.setMinimumHeight(200)
+        self.raw_xml.setMinimumHeight(300)
         right_layout.addWidget(self.raw_xml)
 
         # Информация о файле
@@ -2607,8 +2607,8 @@ class NfoEditorWindow(QMainWindow):
             self.btn_subtitles.setText("Субтитры: нет")
             self.btn_subtitles.setEnabled(False)
             self.subtitle_label.hide()
-            self.video_preview.setFixedHeight(270)
-            self.video_container.setFixedHeight(270)
+            self.video_preview.setFixedHeight(370)
+            self.video_container.setFixedHeight(370)
         else:
             self.btn_subtitles.setEnabled(True)
             lang_names = {"en": "EN", "ru": "RU"}
@@ -2616,13 +2616,13 @@ class NfoEditorWindow(QMainWindow):
                 self.btn_subtitles.setText(
                     f"Субтитры: {lang_names.get(self._current_sub_lang, self._current_sub_lang)}"
                 )
-                self.video_preview.setFixedHeight(200)
-                self.video_container.setFixedHeight(200)
+                self.video_preview.setFixedHeight(300)
+                self.video_container.setFixedHeight(300)
             else:
                 self.btn_subtitles.setText("Субтитры: выкл")
                 self.subtitle_label.hide()
-                self.video_preview.setFixedHeight(270)
-                self.video_container.setFixedHeight(270)
+                self.video_preview.setFixedHeight(370)
+                self.video_container.setFixedHeight(370)
 
     def _cycle_subtitles(self):
         """Переключает язык субтитров: выкл → ru → en → выкл."""
