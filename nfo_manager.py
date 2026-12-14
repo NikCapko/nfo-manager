@@ -40,7 +40,6 @@ from PyQt6.QtGui import (
     QPixmap,
 )
 from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
-from PyQt6.QtMultimediaWidgets import QVideoWidget
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
     QAbstractItemView,
@@ -77,6 +76,7 @@ from styles import VSCODE_DARK, VSCODE_LIGHT, VSCODE_STYLE
 from subtitle_parser import AssParser, SubtitleParser
 from templates_dialog import TemplatesDialog
 from video_info_worker import VideoInfoWorker
+from video_view import VideoView
 
 NAMES = [
     "title",
@@ -1138,7 +1138,7 @@ class NfoEditorWindow(QMainWindow):
         left_layout.addWidget(self._build_list_box("Теги", "tags"))
         # создаём video_preview раньше, чтобы можно было добавить в layout
         self.video_preview = AspectRatioLabel()
-        self.video_preview.setFixedHeight(370)
+        self.video_preview.setFixedHeight(350)
         self.video_preview.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.video_preview.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -1146,13 +1146,13 @@ class NfoEditorWindow(QMainWindow):
 
         # контейнер для видео + overlay субтитров
         self.video_container = QWidget()
-        self.video_container.setFixedHeight(370)
+        self.video_container.setFixedHeight(350)
         video_container_layout = QVBoxLayout()
         video_container_layout.setContentsMargins(0, 0, 0, 0)
         video_container_layout.setSpacing(0)
         self.video_container.setLayout(video_container_layout)
 
-        self.video_widget = QVideoWidget()
+        self.video_widget = VideoView()
         self.video_widget.setStyleSheet("background: #2b2b2b;")
         self.video_widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         # self.video_widget.hide()
@@ -1170,23 +1170,6 @@ class NfoEditorWindow(QMainWindow):
         self.video_preview.installEventFilter(self)
         self.video_widget.installEventFilter(self)
         self.video_container.installEventFilter(self)
-
-        # субтитры — overlay поверх видео
-        self.subtitle_label = QLabel(self.video_container)
-        self.subtitle_label.setAlignment(
-            Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom
-        )
-        self.subtitle_label.setWordWrap(True)
-        self.subtitle_label.setTextFormat(Qt.TextFormat.RichText)
-        self.subtitle_label.setStyleSheet(
-            "background: rgba(0, 0, 0, 200); color: white; "
-            "padding: 8px 16px; border-radius: 4px; "
-            "font-size: 16px; min-height: 30px;"
-        )
-        self.subtitle_label.hide()
-        self.subtitle_label.setAttribute(
-            Qt.WidgetAttribute.WA_TransparentForMouseEvents, True
-        )
 
         # кнопки управления
         video_btns = QHBoxLayout()
@@ -1237,7 +1220,7 @@ class NfoEditorWindow(QMainWindow):
         self.media_player = QMediaPlayer()
         self.audio_output = QAudioOutput()
         self.media_player.setAudioOutput(self.audio_output)
-        self.media_player.setVideoOutput(self.video_widget)
+        self.media_player.setVideoOutput(self.video_widget.video_item)
         self.media_player.positionChanged.connect(self._update_time_display)
         self.media_player.durationChanged.connect(self._update_duration)
         self._video_duration = 0
@@ -2159,6 +2142,7 @@ class NfoEditorWindow(QMainWindow):
         self.video_container.show()
         self.media_player.stop()
         self.media_player.setPosition(0)
+        self.video_widget.set_subtitle("")
         self.btn_play.setIcon(self._theme_icon("play"))
 
     def _clear_video_state(self):
@@ -2252,11 +2236,6 @@ class NfoEditorWindow(QMainWindow):
         self.media_player.setPosition(position)
 
     def eventFilter(self, obj, event):
-
-        if obj == self.video_container and event.type() == event.Type.Resize:
-            # позиционируем overlay внизу контейнера
-            self._position_subtitle_label()
-            return False
 
         if obj == self.video_preview and event.type() == event.Type.MouseButtonPress:
             # клик по превью — запускаем воспроизведение
@@ -2537,29 +2516,7 @@ class NfoEditorWindow(QMainWindow):
     def _apply_subtitle_style(self):
         """Применяет размер шрифта субтитров из настроек."""
         size = self.history.get("subtitle_font_size", 16)
-        self.subtitle_label.setStyleSheet(
-            f"background: rgba(0, 0, 0, 180); color: white; "
-            f"padding: 6px 12px; border-radius: 4px; "
-            f"font-size: {size}px; margin: 10px;"
-        )
-        self._position_subtitle_label()
-
-    def _position_subtitle_label(self):
-        """Размещает подпись субтитров внизу видео-контейнера."""
-        if not hasattr(self, "subtitle_label"):
-            return
-        w = self.video_container.width()
-        h = self.video_container.height()
-        if w <= 0 or h <= 0:
-            return
-        label_w = max(100, w - 40)
-        self.subtitle_label.setFixedWidth(label_w)
-        label_h = self.subtitle_label.heightForWidth(label_w)
-        if label_h <= 0:
-            label_h = self.subtitle_label.sizeHint().height()
-        self.subtitle_label.setFixedHeight(label_h)
-        self.subtitle_label.move((w - label_w) // 2, max(0, h - label_h - 10))
-        self.subtitle_label.raise_()
+        self.video_widget.set_subtitle_font_size(size)
 
     def _subtitles_enabled(self) -> bool:
         """Включено ли отображение субтитров в настройках."""
@@ -2570,6 +2527,7 @@ class NfoEditorWindow(QMainWindow):
         self._subtitles = {}
         self._available_sub_langs = []
         self._current_sub_lang = None
+        self.video_widget.set_subtitle("")
 
         base = mp4_path.stem
         folder = mp4_path.parent
@@ -2606,9 +2564,7 @@ class NfoEditorWindow(QMainWindow):
         if not self._available_sub_langs:
             self.btn_subtitles.setText("Субтитры: нет")
             self.btn_subtitles.setEnabled(False)
-            self.subtitle_label.hide()
-            self.video_preview.setFixedHeight(370)
-            self.video_container.setFixedHeight(370)
+            self.video_widget.set_subtitle("")
         else:
             self.btn_subtitles.setEnabled(True)
             lang_names = {"en": "EN", "ru": "RU"}
@@ -2616,13 +2572,9 @@ class NfoEditorWindow(QMainWindow):
                 self.btn_subtitles.setText(
                     f"Субтитры: {lang_names.get(self._current_sub_lang, self._current_sub_lang)}"
                 )
-                self.video_preview.setFixedHeight(300)
-                self.video_container.setFixedHeight(300)
             else:
                 self.btn_subtitles.setText("Субтитры: выкл")
-                self.subtitle_label.hide()
-                self.video_preview.setFixedHeight(370)
-                self.video_container.setFixedHeight(370)
+                self.video_widget.set_subtitle("")
 
     def _cycle_subtitles(self):
         """Переключает язык субтитров: выкл → ru → en → выкл."""
@@ -2640,7 +2592,7 @@ class NfoEditorWindow(QMainWindow):
         self._current_sub_lang = order[(idx + 1) % len(order)]
         self._update_subtitle_button()
         if self._current_sub_lang is None:
-            self.subtitle_label.hide()
+            self.video_widget.set_subtitle("")
         else:
             # обновим сразу текущую позицию
             self._update_subtitle_display(self.media_player.position())
@@ -2648,11 +2600,11 @@ class NfoEditorWindow(QMainWindow):
     def _update_subtitle_display(self, position: int):
         """Обновляет текст субтитров по текущей позиции."""
         if not self._subtitles_enabled() or self._current_sub_lang is None:
-            self.subtitle_label.hide()
+            self.video_widget.set_subtitle("")
             return
         subs = self._subtitles.get(self._current_sub_lang, [])
         if not subs:
-            self.subtitle_label.hide()
+            self.video_widget.set_subtitle("")
             return
         # ищем подходящую реплику по текущей позиции
         text = None
@@ -2662,12 +2614,7 @@ class NfoEditorWindow(QMainWindow):
                 break
             if start > position:
                 break
-        if text:
-            self.subtitle_label.setText(text)
-            self.subtitle_label.show()
-            self._position_subtitle_label()
-        else:
-            self.subtitle_label.hide()
+        self.video_widget.set_subtitle(text or "")
 
 
 def main():

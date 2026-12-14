@@ -43,6 +43,7 @@
 | `preview_worker.py` | `QThread`: кадр-превью через `ffmpeg` |
 | `video_info_worker.py` | `QThread`: метаданные через `ffprobe` (разрешение, кодек, длительность, размер) |
 | `aspect_ratio_label.py` | `QLabel` с сохранением пропорций |
+| `video_view.py` | `QGraphicsView` с `QGraphicsVideoItem` и подписью субтитров поверх кадра |
 | `clickable_slider.py` | `QSlider` с перемоткой по клику |
 | `nfo_manager_2.py` | Устаревшая версия. Нигде не импортируется — не трогать без явной просьбы |
 
