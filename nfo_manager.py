@@ -95,6 +95,10 @@ TITLES = {
     "plot": "Сюжет",
 }
 
+# --- Resources --------------------------------------------------------------
+BASE_DIR = Path(__file__).resolve().parent
+APP_ICON_PATH = BASE_DIR / "assets" / "app_icon.svg"
+
 # --- History (config) -------------------------------------------------------
 HISTORY_PATH = Path.home() / ".config" / "nfo_editor" / "history.json"
 DEFAULT_HISTORY = {
@@ -260,6 +264,23 @@ def svg_icon(name: str, color: str) -> QtGui.QIcon:
         pixmap = QPixmap(size, size)
         pixmap.fill(Qt.GlobalColor.transparent)
         painter = QtGui.QPainter(pixmap)
+        renderer.render(painter)
+        painter.end()
+        icon.addPixmap(pixmap)
+    return icon
+
+
+def app_icon() -> QtGui.QIcon:
+    """Иконка приложения (окно, док, панель задач)."""
+    icon = QtGui.QIcon()
+    renderer = QSvgRenderer(str(APP_ICON_PATH))
+    if not renderer.isValid():
+        return icon
+    for size in (16, 20, 24, 32, 48, 64, 128, 256, 512, 1024):
+        pixmap = QPixmap(size, size)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QtGui.QPainter(pixmap)
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         renderer.render(painter)
         painter.end()
         icon.addPixmap(pixmap)
@@ -440,6 +461,7 @@ class NfoEditorWindow(QMainWindow):
         super().__init__()
         self._single_mode = single_mode
         self.setWindowTitle("NFO Editor")
+        self.setWindowIcon(app_icon())
         self.resize(1200, 740)
         self.setAcceptDrops(True)
 
@@ -2621,6 +2643,7 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("NFO Editor")
     app.setOrganizationName("nfo_editor")
+    app.setWindowIcon(app_icon())
 
     # определяем режим по типу аргумента
     initial = None
