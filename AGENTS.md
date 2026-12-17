@@ -49,6 +49,7 @@
 | `assets/app_icon.svg` | Исходная SVG-иконка приложения |
 | `assets/icons/hicolor/` | Набор PNG/SVG-иконок для установки в тему hicolor |
 | `assets/nfo_manager.desktop` | Пункт меню для Linux |
+| `assets/nfo_manager-mime.xml` | MIME-пакет `text/x-nfo` для ассоциации `.nfo` |
 | `install.sh` | Установка бинарника, иконок и пункта меню в `~/.local` |
 | `nfo_manager_2.py` | Устаревшая версия. Нигде не импортируется — не трогать без явной просьбы |
 

@@ -72,7 +72,9 @@ python3 nfo_manager.py /путь/к/медиа/file.mp4
 * бинарник — в `~/.local/bin/nfo_manager` (если есть `dist/nfo_manager`);
 * иконки 16/22/24/32/48/64/128/256/512 px и SVG — в
   `~/.local/share/icons/hicolor/`;
-* пункт меню — в `~/.local/share/applications/nfo_manager.desktop`.
+* пункт меню — в `~/.local/share/applications/nfo_manager.desktop`;
+* MIME-пакет `text/x-nfo` и регистрирует ассоциацию файлов `.nfo`
+  с NFO Manager.
 
 Другой префикс можно задать переменной `PREFIX`, например
 `PREFIX=/usr/local ./install.sh` (тогда может потребоваться `sudo`).
