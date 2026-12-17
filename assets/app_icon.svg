@@ -15,7 +15,8 @@
   <rect x="64" y="64" width="384" height="384" rx="84" fill="url(#sheet)"/>
 
   <g fill="none" stroke="#2d7ff9" stroke-width="20"
-     stroke-linecap="round" stroke-linejoin="round">
+     stroke-linecap="round" stroke-linejoin="round"
+     transform="translate(256 256) scale(1.5) translate(-256 -256)">
     <path d="M206 210 L170 256 L206 302"/>
     <path d="M264 200 L248 312"/>
     <path d="M306 210 L342 256 L306 302"/>
