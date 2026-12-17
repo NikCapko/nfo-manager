@@ -73,8 +73,11 @@ python3 nfo_manager.py /путь/к/медиа/file.mp4
 * иконки 16/22/24/32/48/64/128/256/512 px и SVG — в
   `~/.local/share/icons/hicolor/`;
 * пункт меню — в `~/.local/share/applications/nfo_manager.desktop`;
-* MIME-пакет `text/x-nfo` и регистрирует ассоциацию файлов `.nfo`
-  с NFO Manager.
+* MIME-пакет `text/x-nfo` и добавляет NFO Manager в список
+  приложений для `.nfo` (без назначения по умолчанию);
+* открытие папок: NFO Manager появляется в «Открыть с помощью» для
+  каталогов (`inode/directory`), но файловый менеджер остаётся
+  обработчиком по умолчанию.
 
 Другой префикс можно задать переменной `PREFIX`, например
 `PREFIX=/usr/local ./install.sh` (тогда может потребоваться `sudo`).

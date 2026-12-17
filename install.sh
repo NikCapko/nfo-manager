@@ -23,6 +23,9 @@ SRC_MIME="$ROOT_DIR/assets/nfo_manager-mime.xml"
 SRC_BIN="$ROOT_DIR/dist/nfo_manager"
 MIME_DIR="$DATA_HOME/mime"
 
+# прежний обработчик .nfo — чтобы не перехватывать его без нужды
+NFO_DEFAULT_BEFORE="$(xdg-mime query default text/x-nfo 2>/dev/null || true)"
+
 if [ ! -d "$SRC_ICONS" ] || [ ! -f "$SRC_DESKTOP" ]; then
     echo "Ошибка: не найден набор иконок или .desktop-файл в $ROOT_DIR/assets" >&2
     exit 1
@@ -61,8 +64,10 @@ echo "  иконки: $ICON_ROOT"
 # даже если каталог установки отсутствует в PATH
 LAUNCH_BIN_ESCAPED="$(printf '%s' "$LAUNCH_BIN" | sed 's/[&|\\]/\\&/g')"
 DESKTOP_TMP="$(mktemp)"
+# Exec допускает кавычки, а TryExec должен быть путём без них,
+# иначе GLib считает .desktop-файл невалидным и скрывает приложение
 sed -e "s|^Exec=.*|Exec=\"$LAUNCH_BIN_ESCAPED\" %f|" \
-    -e "s|^TryExec=.*|TryExec=\"$LAUNCH_BIN_ESCAPED\"|" \
+    -e "s|^TryExec=.*|TryExec=$LAUNCH_BIN_ESCAPED|" \
     "$SRC_DESKTOP" >"$DESKTOP_TMP"
 install -Dm644 "$DESKTOP_TMP" "$APPS_DIR/nfo_manager.desktop"
 rm -f "$DESKTOP_TMP"
@@ -77,9 +82,29 @@ if [ -f "$SRC_MIME" ]; then
     echo "  MIME: text/x-nfo ($MIME_DIR/packages/nfo_manager.xml)"
 fi
 if command -v xdg-mime >/dev/null 2>&1; then
-    XDG_DATA_HOME="$DATA_HOME" \
-        xdg-mime default nfo_manager.desktop text/x-nfo >/dev/null 2>&1 || true
-    echo "  ассоциация: .nfo → nfo_manager.desktop"
+    echo "  .nfo: NFO Manager добавлен в список приложений (не по умолчанию)"
+fi
+
+# NFO Manager не должен становиться обработчиком .nfo по умолчанию:
+# возвращаем прежнее приложение или первый другой рекомендованный вариант.
+if command -v xdg-mime >/dev/null 2>&1 && command -v gio >/dev/null 2>&1; then
+    if [ "$(xdg-mime query default text/x-nfo 2>/dev/null)" = "nfo_manager.desktop" ]; then
+        if [ -n "$NFO_DEFAULT_BEFORE" ] &&
+            [ "$NFO_DEFAULT_BEFORE" != "nfo_manager.desktop" ]; then
+            xdg-mime default "$NFO_DEFAULT_BEFORE" text/x-nfo >/dev/null 2>&1 || true
+        else
+            nfo_apps="$(gio mime text/x-nfo 2>/dev/null || true)"
+            for app in io.otsaloma.nfoview.desktop org.gnome.TextEditor.desktop \
+                dev.zed.Zed.desktop geany.desktop gvim.desktop leafpad.desktop; do
+                case "$nfo_apps" in
+                    *"$app"*)
+                        xdg-mime default "$app" text/x-nfo >/dev/null 2>&1 || true
+                        break
+                        ;;
+                esac
+            done
+        fi
+    fi
 fi
 
 # --- кэши -------------------------------------------------------------------
@@ -90,6 +115,23 @@ elif [ -f "$ICON_ROOT/index.theme" ] && command -v gtk-update-icon-cache >/dev/n
 fi
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
+fi
+
+# Не перехватываем открытие папок: если после установки NFO Manager стал
+# обработчиком inode/directory по умолчанию, возвращаем файловый менеджер.
+if command -v xdg-mime >/dev/null 2>&1 &&
+    [ "$(xdg-mime query default inode/directory 2>/dev/null)" = "nfo_manager.desktop" ] &&
+    command -v gio >/dev/null 2>&1; then
+    dir_apps="$(gio mime inode/directory 2>/dev/null || true)"
+    for fm in org.gnome.Nautilus.desktop org.kde.dolphin.desktop \
+        dolphin.desktop thunar.desktop nemo.desktop pcmanfm.desktop; do
+        case "$dir_apps" in
+            *"$fm"*)
+                xdg-mime default "$fm" inode/directory >/dev/null 2>&1 || true
+                break
+                ;;
+        esac
+    done
 fi
 
 echo "Готово."
