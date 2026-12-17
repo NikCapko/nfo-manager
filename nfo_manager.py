@@ -275,7 +275,9 @@ def app_icon() -> QtGui.QIcon:
     icon = QtGui.QIcon()
     renderer = QSvgRenderer(str(APP_ICON_PATH))
     if not renderer.isValid():
-        return icon
+        # в собранном бинарнике ресурс может отсутствовать — берём
+        # иконку из установленной темы hicolor
+        return QtGui.QIcon.fromTheme("nfo_manager")
     for size in (16, 20, 24, 32, 48, 64, 128, 256, 512, 1024):
         pixmap = QPixmap(size, size)
         pixmap.fill(Qt.GlobalColor.transparent)
@@ -460,7 +462,7 @@ class NfoEditorWindow(QMainWindow):
     def __init__(self, initial_path: Optional[str] = None, single_mode: bool = False):
         super().__init__()
         self._single_mode = single_mode
-        self.setWindowTitle("NFO Editor")
+        self.setWindowTitle("NFO Manager")
         self.setWindowIcon(app_icon())
         self.resize(1200, 740)
         self.setAcceptDrops(True)
@@ -1421,9 +1423,9 @@ class NfoEditorWindow(QMainWindow):
             name = self.doc.path.name
             mark = " •" if self._dirty else ""
             new_mark = " [новый]" if self._is_new_document() else ""
-            self.setWindowTitle(f"{name}{new_mark}{mark} — NFO Editor")
+            self.setWindowTitle(f"{name}{new_mark}{mark} — NFO Manager")
         else:
-            self.setWindowTitle("NFO Editor")
+            self.setWindowTitle("NFO Manager")
 
     def _is_new_document(self) -> bool:
         """Документ считается 'новым', если nfo-файл ещё не сохранён на диск."""
@@ -2641,8 +2643,9 @@ class NfoEditorWindow(QMainWindow):
 
 def main():
     app = QApplication(sys.argv)
-    app.setApplicationName("NFO Editor")
+    app.setApplicationName("NFO Manager")
     app.setOrganizationName("nfo_editor")
+    app.setDesktopFileName("nfo_manager")
     app.setWindowIcon(app_icon())
 
     # определяем режим по типу аргумента

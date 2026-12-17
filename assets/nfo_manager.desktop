@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=NFO Manager
+GenericName=NFO Metadata Editor
+Comment=Редактор метаданных .nfo для видеофайлов
+Exec=nfo_manager %f
+TryExec=nfo_manager
+Icon=nfo_manager
+Terminal=false
+Categories=AudioVideo;
+Keywords=nfo;metadata;video;mp4;editor;
+StartupNotify=true
+StartupWMClass=nfo_manager
