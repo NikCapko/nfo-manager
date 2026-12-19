@@ -1090,12 +1090,19 @@ class NfoEditorWindow(QMainWindow):
         # обновляем список
         self._scan_and_fill(select=new_path)
         if self.doc.video_path and self._paths_equal(self.doc.video_path, mp4_path):
+            old_path = self.doc.video_path
             self.doc.video_path = new_path
             self.doc.path = new_path.with_suffix(".nfo")
-            self._current_preview_path = str(new_path)
+            # информация и превью теперь относятся к новому пути
+            self._video_info_cache.pop(str(old_path), None)
+            self._current_preview_path = None
+            self.media_player.stop()
             self.media_player.setSource(QUrl.fromLocalFile(str(new_path)))
             self._update_title()
+            self._load_subtitles(new_path)
             self._update_file_info(new_path)
+            self._load_video_info(new_path)
+            self._extract_preview_frame(new_path)
         self.statusBar().showMessage(f"Переименовано: {new_path.name}", 3000)
 
     def _build_form_panel(self) -> QWidget:
