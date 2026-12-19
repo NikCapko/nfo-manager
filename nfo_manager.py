@@ -869,6 +869,18 @@ class NfoEditorWindow(QMainWindow):
             act_folder.triggered.connect(self.open_folder)
             tb.addAction(act_folder)
             self._theme_actions.append((act_folder, "folder"))
+        else:
+            # открыть папку текущего файла в обычном режиме
+            act_file_folder = QAction(
+                self._theme_icon("folder"), "Открыть папку", self
+            )
+            act_file_folder.setShortcut(QKeySequence("Ctrl+Shift+O"))
+            act_file_folder.setToolTip(
+                "Открыть папку с текущим файлом (Ctrl+Shift+O)"
+            )
+            act_file_folder.triggered.connect(self.open_file_folder)
+            tb.addAction(act_file_folder)
+            self._theme_actions.append((act_file_folder, "folder"))
 
         act_file = QAction(self._theme_icon("file"), "Файл", self)
         act_file.setShortcut(
@@ -1503,6 +1515,27 @@ class NfoEditorWindow(QMainWindow):
         if not self._confirm_leave():
             return
         self._open_folder(Path(path), autoload_first=True)
+
+    def open_file_folder(self):
+        """Открывает папку с текущим файлом в обычном (папочном) режиме."""
+        target: Optional[Path] = None
+        if self.doc.video_path is not None:
+            target = self.doc.video_path
+        elif self.doc.path is not None:
+            target = self.doc.path
+        if target is None:
+            self.statusBar().showMessage("Сначала откройте файл", 3000)
+            return
+        if not target.exists():
+            QMessageBox.warning(self, "Ошибка", f"Файл не найден:\n{target}")
+            return
+        if not self._confirm_leave():
+            return
+        win = NfoEditorWindow(str(target))
+        win.setGeometry(self.geometry())
+        win.show()
+        self._folder_window = win
+        self.close()
 
     def _on_recursive_toggled(self, checked: bool):
         self.history["recursive"] = bool(checked)
